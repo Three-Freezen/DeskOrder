@@ -483,6 +483,37 @@ public partial class MediaPlayerWidget : Window
     }
 
     /// <summary>
+    /// 曲名下划线的颜色：跟当前样式色阶走（取最亮的一档），有封面取色时优先封面主色。
+    /// 不能拿 <c>BarsColor</c> —— 像素模式下配色那三行是置灰的，琥珀 / 苔绿 / 近白样式会配出一条青色线。
+    /// </summary>
+    Color UnderlineColor(PixelVisualizerSpec? spec)
+    {
+        if (Bars.PixelAccentA is Color accent) return accent;
+        var fallback = ParseColor(_player.BarsColor, Color.FromRgb(0x7C, 0xF5, 0xFF));
+        var ramp = spec?.Palette?.Ramp;
+        if (ramp == null) return fallback;
+        var best = fallback;
+        double bestLum = -1;
+        foreach (var text in ramp)
+        {
+            if (PixelVisualizerSpecValidator.ParseColor(text) is not { } color) continue;
+            double lum = 0.299 * color.R + 0.587 * color.G + 0.114 * color.B;
+            if (lum <= bestLum) continue;
+            bestLum = lum;
+            best = color;
+        }
+        return best;
+    }
+
+    /// <summary>重画点阵下划线的色块（颜色见 <see cref="UnderlineColor"/>）。</summary>
+    void ApplyTrackUnderlineColor(PixelVisualizerSpec? spec)
+    {
+        if (TrackUnderline == null) return;
+        TrackUnderline.Fill = CreateBlockBrush(
+            WithAlpha(new SolidColorBrush(UnderlineColor(spec)), 0x8C).Color, 2, 2, 1);
+    }
+
+    /// <summary>
     /// 像素外壳：样式包可以要求「分割线打散成方块 / 控制图标换成像素字形 /
     /// 曲名下加一行点阵下划线」。全部是可选项，没开就保持现状。
     /// </summary>
@@ -513,11 +544,7 @@ public partial class MediaPlayerWidget : Window
         if (TrackUnderline != null)
         {
             TrackUnderline.Visibility = underline ? Visibility.Visible : Visibility.Collapsed;
-            if (underline)
-            {
-                var accent = ParseColor(_player.BarsColor, Color.FromRgb(0x7C, 0xF5, 0xFF));
-                TrackUnderline.Fill = CreateBlockBrush(WithAlpha(new SolidColorBrush(accent), 0x8C).Color, 2, 2, 1);
-            }
+            if (underline) ApplyTrackUnderlineColor(spec);
             TitleText.FontSize = underline ? 13.5 : 15;
         }
 
@@ -1030,6 +1057,10 @@ public partial class MediaPlayerWidget : Window
 
         // 唱片机：中心标签（无封面时）与提示文字用强调色
         Disc.AccentColor = _accent ?? c1;
+
+        // 点阵下划线也吃这份强调色（有封面取色时会换），这里跟着重画一次
+        if (TrackUnderline is { Visibility: Visibility.Visible })
+            ApplyTrackUnderlineColor(ResolveVisualizer()?.Spec);
     }
 
     void UpdatePlayIcons(bool mediaPlaying)
