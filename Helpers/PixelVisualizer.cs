@@ -105,7 +105,7 @@ public static class PixelVisualizer
         {
             // 跟随样式：gap 走同一个「整数节拍」换算，cellW 再按可用宽 / 列数除出来，
             // 宁可两端各多 1 设备像素余量，也不留半像素
-            QuantizeCellGap(g.Cell, gapDip, dpiX, out int cellPx, out gapX);
+            QuantizeCellGap(g.Cell, gapDip, dpiX, out _, out gapX);
             cellW = (int)Math.Floor((widthPx - (cols - 1) * gapX) / (double)cols);
             cellW = Math.Clamp(cellW, 1, 96);
             if (g.CellY > 0) QuantizeCellGap(g.CellY, g.GapY, dpiY, out cellH, out gapY);
