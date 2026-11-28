@@ -90,6 +90,18 @@ public class DesktopMediaPlayer : AppearanceModel
     /// <c>Simulated</c> = 合成律动（旧算法，保留可切换）。</summary>
     public string BarsSource { get; set; } = "Spectrum";
 
+    /// <summary>像素律动样式 key（<c>pack:&lt;插件 id&gt;:&lt;样式 id&gt;</c>）。空 = 内置圆角律动条。
+    /// 样式由外观包的 <c>payload.visualizers</c> 提供；插件停用/卸载时回退内置，key 保留。</summary>
+    public string BarsVisualizer { get; set; } = "";
+
+    /// <summary>像素样式的单元大小覆盖（2–16 DIP）。0 = 用样式包里的 grid.cell。
+    /// 只对像素样式生效；内置律动条不看这个字段。</summary>
+    public int BarsCellSize { get; set; }
+
+    /// <summary>像素样式的间隙覆盖（0–4 DIP）。<b>-1 是刻意的默认值</b>：旧配置没有这个字段，
+    /// 反序列化得到 0 会变成"贴在一起"，所以用负数表示"没设过、用包里的值"。</summary>
+    public int BarsCellGap { get; set; } = -1;
+
     /// <summary>倒影</summary>
     public bool BarsReflection { get; set; } = false;
     public string BarsColorMode { get; set; } = "Gradient";  // Single / Gradient / Auto
@@ -200,6 +212,9 @@ public class DesktopMediaPlayer : AppearanceModel
             BarsFps = BarsFps,
             BarsScaleV2 = BarsScaleV2,
             BarsSource = BarsSource,
+            BarsVisualizer = BarsVisualizer,
+            BarsCellSize = BarsCellSize,
+            BarsCellGap = BarsCellGap,
             BarsReflection = BarsReflection, BarsColorMode = BarsColorMode,
             BarsColor = BarsColor, BarsColor2 = BarsColor2,
             BarsAutoIntervalSec = BarsAutoIntervalSec,

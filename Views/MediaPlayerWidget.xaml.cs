@@ -52,6 +52,14 @@ public partial class MediaPlayerWidget : Window
     private Point _pressPoint;
     private bool _pressedInsideContent;
 
+    // ── 像素律动外壳（外观包 payload.visualizers 的可选项）──
+
+    /// <summary>当前样式要求把控制图标换成 7×7 像素字形。</summary>
+    private bool _pixelIcons;
+
+    /// <summary>最近一次媒体播放状态（像素图标换 play / pause 时要用）。</summary>
+    private bool _lastMediaPlaying;
+
     // ── P2：跟随指定应用 / 强调色 ──
 
     /// <summary>当前生效的跟随会话（AUMID，空 = 自动跟随系统会话）。</summary>
@@ -103,6 +111,7 @@ public partial class MediaPlayerWidget : Window
         _langChanged = _ => UpdateLocalizedText();
         _loc.LanguageChanged += _langChanged;
         _widgetService.MediaPlayersChanged += OnPlayersChanged;
+        AppearancePackService.Instance.VisualizersChanged += OnVisualizersChanged;
         _widgetService.LockChanged += OnServiceLockChanged;
 
         _hover = new HoverExpandBehavior(this, RestoreButton, MainContent, null,
@@ -154,6 +163,17 @@ public partial class MediaPlayerWidget : Window
         UpdateAudioGate();
     }
 
+    /// <summary>外观包的律动样式目录变了（安装 / 停用 / 卸载）→ 重新解析并套用一次。
+    /// 停用后 <see cref="ResolveVisualizer"/> 返回 null，播放器自动回退内置律动条，已存的 key 不丢。</summary>
+    void OnVisualizersChanged()
+    {
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            try { ApplyStyle(); }
+            catch (Exception ex) { DzTrace.Log($"[MediaPlayer] 刷新律动样式失败: {ex.GetType().Name} {ex.Message}"); }
+        }));
+    }
+
     void OnSizeChanged(object s, SizeChangedEventArgs e)
     {
         if (MainContent.Visibility != Visibility.Visible) return;
@@ -162,6 +182,10 @@ public partial class MediaPlayerWidget : Window
         SaveCurrentSizeForMode();
         NativeMethods.UpdateRoundedCorners(this, _player.CornerRadius);
         UpdateResponsiveLayout();
+        // 像素样式：窗口宽度变了列数会变，只有列数真的变了才重新 Apply（避免每帧重建频谱）
+        var visualizer = ResolveVisualizer();
+        if (visualizer != null && Bars != null && ComputeBarsColumns(visualizer.Spec) != Bars.BarCount)
+            ApplyBarsSettings();
     }
 
     protected override void OnClosed(EventArgs e)
@@ -173,6 +197,7 @@ public partial class MediaPlayerWidget : Window
         if (_langChanged != null) _loc.LanguageChanged -= _langChanged;
         _langChanged = null;
         _widgetService.MediaPlayersChanged -= OnPlayersChanged;
+        AppearancePackService.Instance.VisualizersChanged -= OnVisualizersChanged;
         _widgetService.LockChanged -= OnServiceLockChanged;
         _player.HoverExpandSettingsChanged -= OnHoverExpandSettingsChanged;
         _media.Changed -= OnMediaChanged;
@@ -305,6 +330,7 @@ public partial class MediaPlayerWidget : Window
         ApplyAcrylic();
         ApplyTextColors();
         ApplyBarsSettings();
+        ApplyPixelChrome();
         ApplyVinylSettings();
         ApplyQuickBar();
         ApplyLockState();
@@ -378,6 +404,15 @@ public partial class MediaPlayerWidget : Window
     void ApplyBarsSettings()
     {
         int n = Math.Clamp(_player.BarsCount, 0, 100);
+
+        // 像素样式：条数 = 列数。列数由「单元大小 + 间隙」和条区实际宽度推出来，
+        // 这样频谱分频段数和格子数始终一致（否则真频谱会因为长度对不上而退回模拟）。
+        var visualizer = ResolveVisualizer();
+        Bars.Visualizer = visualizer?.Spec;
+        Bars.CellSize = Math.Clamp(_player.BarsCellSize, 0, 16);
+        Bars.CellGap = _player.BarsCellGap >= 0 ? Math.Clamp(_player.BarsCellGap, 0, 4) : -1;
+        if (visualizer != null) n = ComputeBarsColumns(visualizer.Spec);
+
         Bars.BarCount = n;
         Bars.BarWidth = _player.BarsBarWidth;
         Bars.Rounded = _player.BarsRounded;
@@ -408,9 +443,162 @@ public partial class MediaPlayerWidget : Window
         UpdateAudioGate();
     }
 
-    void ApplyVinylSettings()
+    // ── 像素律动（外观包 payload.visualizers）──
+
+    /// <summary>当前播放器选中的像素律动样式；没选 / 插件停用 / 包被删时返回 null（回退内置条）。</summary>
+    PixelVisualizerPackEntry? ResolveVisualizer()
     {
-        Disc.SpinSeconds = _player.VinylSpinSeconds;
+        var key = _player.BarsVisualizer;
+        if (string.IsNullOrWhiteSpace(key)) return null;
+        return AppearancePackService.Instance.FindVisualizer(key);
+    }
+
+    /// <summary>
+    /// 当前真正生效的条数：像素样式下是算出来的列数，内置律动条下是 <see cref="DesktopMediaPlayer.BarsCount"/>。
+    /// 频谱采集的频段数必须跟它一致 —— 否则 <c>TakeSpectrumBands</c> 长度对不上会静默退回合成律动。
+    /// </summary>
+    int EffectiveBarCount()
+    {
+        var visualizer = ResolveVisualizer();
+        if (visualizer != null && Bars != null && Bars.BarCount > 0) return Bars.BarCount;
+        return Math.Clamp(_player.BarsCount, 0, 100);
+    }
+
+    /// <summary>条区能排下几列（DIP）。窗口尺寸变化时只在这个数变了才重新 Apply。</summary>
+    int ComputeBarsColumns(PixelVisualizerSpec spec)
+    {
+        // 条区 = 窗口宽 − 左右 18 padding − 两侧边框（默认 1 px，用户可调粗）
+        double border = Math.Max(0, _player.BorderThickness) * 2;
+        double widthDip = Math.Max(40, (double.IsNaN(Width) || Width <= 0 ? _player.Width : Width) - 36 - border);
+        var dpi = VisualTreeHelper.GetDpi(this);
+        return PixelVisualizer.ColumnsFor(spec, widthDip, dpi.DpiScaleX,
+            Math.Clamp(_player.BarsCellSize, 0, 16), _player.BarsCellGap >= 0 ? _player.BarsCellGap : -1);
+    }
+
+    /// <summary>当前样式是否要求「方块分割线」。</summary>
+    bool IsPixelDivider()
+    {
+        var chrome = ResolveVisualizer()?.Spec.Chrome;
+        return chrome != null && string.Equals(chrome.Divider, "blocks", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// 像素外壳：样式包可以要求「分割线打散成方块 / 控制图标换成像素字形 /
+    /// 曲名下加一行点阵下划线」。全部是可选项，没开就保持现状。
+    /// </summary>
+    void ApplyPixelChrome()
+    {
+        var spec = ResolveVisualizer()?.Spec;
+        var chrome = spec?.Chrome;
+        bool pixelDivider = chrome != null
+            && string.Equals(chrome.Divider, "blocks", StringComparison.OrdinalIgnoreCase);
+        bool pixelIcons = chrome != null
+            && string.Equals(chrome.Icons, "pixel", StringComparison.OrdinalIgnoreCase);
+        bool underline = chrome?.TrackUnderline == true;
+
+        // 分割线：3 px 方块 + 2 px 断口，颜色仍跟随用户设的分割线色（强调色在 UpdateAccent 里换过）
+        if (pixelDivider)
+        {
+            var color = Divider.Fill is SolidColorBrush scb
+                ? scb.Color
+                : ParseColor(_player.DividerColor, Color.FromArgb(0x3C, 0xFF, 0xFF, 0xFF));
+            Divider.Fill = CreateBlockBrush(color, 3, 2, 1);
+        }
+        else
+        {
+            ApplyTextColors();   // 还原成普通实线（ApplyTextColors 会按配置重建 Fill）
+        }
+
+        // 曲名下划线 + 字号降一档
+        if (TrackUnderline != null)
+        {
+            TrackUnderline.Visibility = underline ? Visibility.Visible : Visibility.Collapsed;
+            if (underline)
+            {
+                var accent = ParseColor(_player.BarsColor, Color.FromRgb(0x7C, 0xF5, 0xFF));
+                TrackUnderline.Fill = CreateBlockBrush(WithAlpha(new SolidColorBrush(accent), 0x8C).Color, 2, 2, 1);
+            }
+            TitleText.FontSize = underline ? 13.5 : 15;
+        }
+
+        _pixelIcons = pixelIcons;
+        ApplyControlGlyphs();
+    }
+
+    /// <summary>把三个控制按钮的 Path 换成像素字形（或换回矢量描边）。</summary>
+    void ApplyControlGlyphs()
+    {
+        var playing = _lastMediaPlaying;
+        var buttons = new[]
+        {
+            (Path: BarsPrevBtn?.Content as Path, Kind: "prev"),
+            (Path: BarsPlayIcon, Kind: playing ? "pause" : "play"),
+            (Path: BarsNextBtn?.Content as Path, Kind: "next"),
+        };
+        foreach (var (path, kind) in buttons)
+        {
+            if (path == null) continue;
+            if (_pixelIcons && MediaPixelGlyphs.TryGet(kind, out var bits))
+            {
+                path.Data = MediaPixelGlyphs.ToGeometry(bits);
+                path.Fill = path.Stroke is SolidColorBrush sb ? sb : new SolidColorBrush(Colors.White);
+                path.Stroke = null;
+                path.StrokeThickness = 0;
+                path.Stretch = Stretch.Uniform;
+            }
+            else
+            {
+                var key = kind switch
+                {
+                    "prev" => "Icon.MediaPrev",
+                    "next" => "Icon.MediaNext",
+                    "pause" => "Icon.MediaPause",
+                    _ => "Icon.MediaPlay",
+                };
+                if (Application.Current?.TryFindResource(key) is Geometry geo) path.Data = geo;
+                path.Fill = null;
+                // 颜色显式从配置取：像素模式下 Fill 是白/灰，拿它当还原色会把自定义按钮色弄丢
+                path.Stroke = kind is "pause" or "play"
+                    ? new SolidColorBrush(Colors.White)
+                    : ButtonBrush();
+                path.StrokeThickness = kind is "pause" or "play" ? 1.6 : 1.4;
+            }
+        }
+    }
+
+    /// <summary>按钮色（= 配置里的 ButtonColor，带默认 85% 白）。像素图标还原时用它。</summary>
+    SolidColorBrush ButtonBrush()
+    {
+        var c = ParseColor(_player.ButtonColor, Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF));
+        return new SolidColorBrush(Color.FromArgb(0xE6, c.R, c.G, c.B));
+    }
+
+    /// <summary>横向量块画刷：把一条 1 px 线打散成「方块 + 断口」（分割线 / 下划线 / 虚线段都用它）。</summary>
+    static Brush CreateBlockBrush(Color color, double block, double gap, double height)
+    {
+        var group = new DrawingGroup();
+        using (var dc = group.Open())
+        {
+            var brush = new SolidColorBrush(color);
+            brush.Freeze();
+            dc.DrawRectangle(brush, null, new Rect(0, 0, block, height));
+        }
+        group.Freeze();
+        var tile = new DrawingBrush(group)
+        {
+            TileMode = TileMode.Tile,
+            Viewport = new Rect(0, 0, block + gap, height),
+            ViewportUnits = BrushMappingMode.Absolute,
+            Stretch = Stretch.None,
+            AlignmentX = AlignmentX.Left,
+            AlignmentY = AlignmentY.Top,
+        };
+        tile.Freeze();
+        return tile;
+    }
+
+    void ApplyVinylSettings()
+    {        Disc.SpinSeconds = _player.VinylSpinSeconds;
         // 兜底封面开关是"每个组件一份"，服务是单例 → 以最后应用外观的那个组件为准
         _media.FetchExternalArtwork = _player.FetchCover;
         UpdateResponsiveLayout();
@@ -592,7 +780,7 @@ public partial class MediaPlayerWidget : Window
             _audioServiceAcquired = true;
             AudioLevelMeter.Acquire();
             AudioSpectrumCapture.Acquire();
-            AudioSpectrumCapture.EnsureStarted(Math.Max(1, Math.Clamp(_player.BarsCount, 0, 100)));
+            AudioSpectrumCapture.EnsureStarted(Math.Max(1, EffectiveBarCount()));
             return;
         }
 
@@ -823,6 +1011,11 @@ public partial class MediaPlayerWidget : Window
             bars2 = _player.BarsColorMode == "Single" ? a : MediaPalette.Companion(a);
         }
         Bars.SetColors(bars1, bars2);
+        // 像素样式的配色以样式包为准；只有「封面取色」真的取到色时才替换色阶两端，
+        // 中间档位保留 —— 包的性格还在，跟专辑变色的能力也不丢。
+        bool accentActive = _accent is Color;
+        Bars.PixelAccentA = accentActive ? bars1 : null;
+        Bars.PixelAccentB = accentActive ? bars2 : null;
 
         // 分割线：保留用户设的透明度，只换色相
         var dividerBase = string.IsNullOrWhiteSpace(_player.DividerColor)
@@ -831,6 +1024,9 @@ public partial class MediaPlayerWidget : Window
         Divider.Fill = new SolidColorBrush(_accent is Color acc
             ? MediaPalette.WithAlpha(acc, dividerBase.A == 0 ? (byte)0x3C : dividerBase.A)
             : dividerBase);
+        // 分割线是「方块像素」样式时，换色也要保持方块，不能被打回实线
+        if (IsPixelDivider() && Divider.Fill is SolidColorBrush solid)
+            Divider.Fill = CreateBlockBrush(solid.Color, 3, 2, 1);
 
         // 唱片机：中心标签（无封面时）与提示文字用强调色
         Disc.AccentColor = _accent ?? c1;
@@ -838,11 +1034,21 @@ public partial class MediaPlayerWidget : Window
 
     void UpdatePlayIcons(bool mediaPlaying)
     {
+        _lastMediaPlaying = mediaPlaying;
         var key = mediaPlaying ? "Icon.MediaPause" : "Icon.MediaPlay";
+        // 唱片机图标永远走矢量（像素外壳只作用于律动条形态）
+        if (Application.Current != null && Application.Current.TryFindResource(key) is Geometry vinylGeo)
+        {
+            if (VinylPlayIcon != null) VinylPlayIcon.Data = vinylGeo;
+        }
+        if (_pixelIcons)
+        {
+            ApplyControlGlyphs();   // 像素字形要跟着播放状态换 play / pause
+            return;
+        }
         if (Application.Current != null && Application.Current.TryFindResource(key) is Geometry geo)
         {
             if (BarsPlayIcon != null) BarsPlayIcon.Data = geo;
-            if (VinylPlayIcon != null) VinylPlayIcon.Data = geo;
         }
     }
 

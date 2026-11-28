@@ -68,6 +68,10 @@
                                     <TextBlock x:Name="TitleText" Text="{loc:Loc Key=Media.NoMedia}"
                                                FontSize="15" FontWeight="SemiBold" Foreground="#EEFFFFFF"
                                                TextTrimming="CharacterEllipsis"/>
+                                    <!-- 像素外壳可选：曲名下的点阵下划线（样式包的 chrome.trackUnderline） -->
+                                    <Rectangle x:Name="TrackUnderline" Height="1" Width="118"
+                                               HorizontalAlignment="Left" Margin="0,3,0,1"
+                                               Visibility="Collapsed" Fill="#8C7CF5FF"/>
                                     <TextBlock x:Name="ArtistText" Text="" FontSize="11" Foreground="#99FFFFFF"
                                                Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>

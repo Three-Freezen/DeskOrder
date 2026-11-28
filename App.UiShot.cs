@@ -391,6 +391,393 @@ public partial class App
             try { File.WriteAllText(outFile, sb.ToString()); } catch { }
         }
     }
+    /// <summary>
+    /// 自测：--ui-pixel=&lt;样式 JSON 目录&gt; --ui-pixel-out=&lt;截图目录&gt;
+    ///
+    /// 逐个读 <c>visualizers/*.json</c>，用真实的 <see cref="SpectrumBars"/> +
+    /// <see cref="PixelVisualizer"/> 画一条 344×113 的条区（播放 / 暂停 / 无媒体三态），
+    /// 再用真实的 <see cref="MediaPlayerWidget"/> 出一张整窗图（验证外壳像素化）。
+    /// 走的是组件里同一条渲染路径，这里能出图 = 播放器里也能出图。
+    /// </summary>
+    async Task RunUiPixelProbeAsync(string specDir, string outDir)
+    {
+        Directory.CreateDirectory(outDir);
+        if (!Directory.Exists(specDir))
+        {
+            File.WriteAllText(Path.Combine(outDir, "ui-pixel-error.txt"),
+                $"spec directory not found: {specDir}");
+            return;
+        }
+        var log = new System.Text.StringBuilder();
+        log.AppendLine($"# ui-pixel {DateTime.Now:yyyy-MM-dd HH:mm:ss} dpi=" +
+                       $"{System.Windows.Media.VisualTreeHelper.GetDpi(new System.Windows.Controls.Border()).DpiScaleX:0.##}");
+        // 自测不装包：把目录里的 JSON 直接注册成一个"假插件"的样式（绕过安装流程）。
+        const string pluginId = "three-freezen.pixel-rhythm";
+        AppearancePackService.Instance.DebugRegisterVisualizers(pluginId, "像素律动", specDir);
+
+        foreach (var file in Directory.GetFiles(specDir, "*.json", SearchOption.TopDirectoryOnly)
+                     .OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+        {
+            var name = Path.GetFileNameWithoutExtension(file);
+            if (!PixelVisualizerSpecValidator.TryLoad(file, out var spec, out var error) || spec == null)
+            {
+                log.AppendLine($"{name}: INVALID — {error}");
+                continue;
+            }
+            log.AppendLine($"{name}: ok style={spec.Style}");
+            try
+            {
+                await RenderPixelShotAsync(spec, name, outDir);
+                await RenderPixelWidgetAsync(spec,
+                    AppearancePackService.VisualizerKey(pluginId, name), name, outDir);
+            }
+            catch (Exception ex)
+            {
+                log.AppendLine($"{name}: RENDER FAILED — {ex.GetType().Name} {ex.Message}");
+            }
+        }
+
+        // 外壳像素化专项：点阵样式 + chrome 全开，再出一张整窗图
+        var ledPath = Path.Combine(specDir, "led-matrix.json");
+        if (PixelVisualizerSpecValidator.TryLoad(ledPath, out var led, out _) && led != null)
+        {
+            var opts = new System.Text.Json.JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true,
+                PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase,
+            };
+            var chromeSpec = System.Text.Json.JsonSerializer
+                .Deserialize<PixelVisualizerSpec>(
+                    System.Text.Json.JsonSerializer.Serialize(led, opts), opts);
+            if (chromeSpec != null)
+            {
+                chromeSpec.Chrome = new PixelChromeSpec
+                {
+                    Divider = "blocks",
+                    Icons = "pixel",
+                    TrackUnderline = true,
+                };
+                var chromeDir = Path.Combine(outDir, "_chrome");
+                Directory.CreateDirectory(chromeDir);
+                File.WriteAllText(Path.Combine(chromeDir, "chrome-on.json"),
+                    System.Text.Json.JsonSerializer.Serialize(chromeSpec, new System.Text.Json.JsonSerializerOptions
+                    {
+                        PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase,
+                        WriteIndented = true,
+                    }));
+                const string chromePlugin = "three-freezen.pixel-rhythm-chrome";
+                AppearancePackService.Instance.DebugRegisterVisualizers(chromePlugin, "像素律动", chromeDir);
+                await RenderPixelWidgetAsync(chromeSpec,
+                    AppearancePackService.VisualizerKey(chromePlugin, "chrome-on"), "chrome-on", outDir);
+            }
+        }
+        File.WriteAllText(Path.Combine(outDir, "ui-pixel-log.txt"), log.ToString());
+    }
+
+    /// <summary>条区级截图：播放 / 暂停 / 无媒体三态。</summary>
+    async Task RenderPixelShotAsync(PixelVisualizerSpec spec, string name, string outDir)
+    {
+        Window? w = null;
+        SpectrumBars? bars = null;
+        try
+        {
+            double dpi = System.Windows.Media.VisualTreeHelper
+                .GetDpi(new System.Windows.Controls.Border()).DpiScaleX;
+            int cell = spec.Grid is { Cell: > 0 and <= 16 } ? (int)Math.Round(spec.Grid.Cell) : 0;
+            int gap = (int)Math.Round(spec.Grid?.GapX ?? 2);
+            bars = new SpectrumBars
+            {
+                Source = "Simulated",          // 模拟律动：不依赖 WASAPI，截图稳定
+                TargetFps = 30,
+                ColorMode = "Gradient",
+                Visualizer = spec,
+                CellSize = cell,
+                CellGap = gap,
+            };
+            bars.BarCount = PixelVisualizer.ColumnsFor(spec, 344, dpi, cell, gap);
+            bars.Apply();
+
+            // 与真实组件同一套几何：窗口 380×190 − 上下 12 padding = 166，
+            // 再拆成「条区 113 + 分割线行 8 + 曲目区 45」→ 条区正好 344 × 113
+            var sheet = new System.Windows.Controls.Grid();
+            sheet.RowDefinitions.Add(new System.Windows.Controls.RowDefinition
+            { Height = new GridLength(1, GridUnitType.Star) });
+            sheet.RowDefinitions.Add(new System.Windows.Controls.RowDefinition
+            { Height = new GridLength(8) });
+            sheet.RowDefinitions.Add(new System.Windows.Controls.RowDefinition
+            { Height = new GridLength(45) });
+            sheet.Children.Add(bars);
+            System.Windows.Controls.Grid.SetRow(bars, 0);
+            var host = new System.Windows.Controls.Border
+            {
+                Background = new System.Windows.Media.SolidColorBrush(
+                    System.Windows.Media.Color.FromRgb(0x0A, 0x12, 0x19)),
+                Padding = new Thickness(18, 12, 18, 12),
+                Child = sheet,
+            };
+            w = new Window
+            {
+                Title = "pixel-" + name,
+                Width = 380,
+                Height = 190,
+                WindowStyle = WindowStyle.None,
+                ResizeMode = ResizeMode.NoResize,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = 80,
+                Top = 80,
+                ShowInTaskbar = false,
+                Topmost = true,
+                Background = System.Windows.Media.Brushes.Black,
+                Content = host,
+            };
+            w.Show();
+            w.Activate();
+            await Task.Delay(500);
+            w.UpdateLayout();
+
+            bars.SetPlaying(true, false);      // 播放中
+            await Task.Delay(900);             // 让阶梯从 0 爬到稳态
+            CaptureWindow(w, Path.Combine(outDir, name + "-playing.png"), 0);
+
+            bars.SetPlaying(true, true);       // 暂停（冻结、压暗）
+            await Task.Delay(220);
+            CaptureWindow(w, Path.Combine(outDir, name + "-paused.png"), 0);
+
+            bars.SetPlaying(false, false);     // 无媒体（只剩幽灵格）
+            await Task.Delay(220);
+            CaptureWindow(w, Path.Combine(outDir, name + "-empty.png"), 0);
+        }
+        finally
+        {
+            try { w?.Close(); } catch { }
+            await Task.Delay(120);
+        }
+    }
+
+    /// <summary>
+    /// 整窗截图：真实 <see cref="MediaPlayerWidget"/>（含分割线 / 控制图标 / 曲名），
+    /// 验证外壳像素化与组件里「选中样式 → 列数 → 频谱分段」那条链路。
+    /// 离屏窗口 + RenderTargetBitmap，2× 出图。
+    /// </summary>
+    async Task RenderPixelWidgetAsync(PixelVisualizerSpec spec, string key, string name, string outDir)
+    {
+        var player = new DesktopMediaPlayer
+        {
+            Mode = MediaDisplayMode.Bars,
+            Width = 380,
+            Height = 190,
+            BarsModeWidth = 380,
+            BarsModeHeight = 190,
+            BarsVisualizer = key,
+            BarsCellSize = spec.Grid is { Cell: > 0 and <= 16 } ? (int)Math.Round(spec.Grid.Cell) : 0,
+            BarsCellGap = spec.Grid == null ? -1 : (int)Math.Round(spec.Grid.GapX),
+            FillColor = "#B3101418",          // 预览要有底，否则透明窗口在 PNG 里是空的
+            EnableLiquidGlass = false,
+            ShowControls = true,
+            ShowTrackInfo = true,
+            ShowDivider = true,
+        };
+        var win = new MediaPlayerWidget(player, _widgetService!)
+        {
+            Left = -8000,
+            Top = -8000,
+            Width = 380,
+            Height = 190,
+            ShowInTaskbar = false,
+        };
+        try
+        {
+            win.Show();
+            await Task.Delay(900);
+            // 截图状态：先停 1s 轮询（否则注入的曲目会被真实会话覆盖），注入后再截
+            MediaSessionService.Instance.SuspendRefresh(true);
+            MediaSessionService.Instance.InjectPreview(new MediaNowPlaying
+            {
+                Title = "雨夜信号",
+                Artist = "Neon Skyline",
+                Album = "Midnight FM",
+                SourceApp = "preview",
+                State = MediaPlaybackState.Playing,
+            }, null);
+            await Task.Delay(160);
+            // 像素样式的点亮格是按帧「逐格上升」的：原地补几帧预览电平，让它爬满
+            for (int i = 0; i < 12; i++)
+            {
+                try { win.Bars.PrimePreviewLevels(); } catch { }
+                await Task.Delay(34);
+            }
+            win.UpdateLayout();
+            int pw = Math.Max(1, (int)Math.Round(win.ActualWidth * 2));
+            int ph = Math.Max(1, (int)Math.Round(win.ActualHeight * 2));
+            var rtb = new RenderTargetBitmap(pw, ph, 192, 192, System.Windows.Media.PixelFormats.Pbgra32);
+            rtb.Render(win);
+            var enc = new PngBitmapEncoder();
+            enc.Frames.Add(BitmapFrame.Create(rtb));
+            using var fs = File.Create(Path.Combine(outDir, name + "-widget.png"));
+            enc.Save(fs);
+        }
+        finally
+        {
+            try { MediaSessionService.Instance.SuspendRefresh(false); } catch { }
+            try { win.Close(); } catch { }
+            await Task.Delay(150);
+        }
+    }
+    /// <summary>
+    /// 自测：--pixel-e2e=&lt;.dopkg 路径&gt; --pixel-e2e-out=&lt;目录&gt;
+    ///
+    /// 走**真实安装**（PluginInstaller）把像素律动外观包装进本机插件目录，然后截：
+    /// 市场列表、插件详情、播放器属性面板、以及用「装出来的样式 key」渲染的播放器实例。
+    /// 与 <c>--ui-pixel</c> 的区别：那条是绕过安装直接注入样式，这条证明安装 → 注册 → 选用整条链路。
+    /// </summary>
+    async Task RunPixelEndToEndAsync(string packPath, string outDir)
+    {
+        Directory.CreateDirectory(outDir);
+        var log = new System.Text.StringBuilder();
+        log.AppendLine($"# pixel-e2e {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+        var service = PluginService.Instance;
+        try
+        {
+            var result = await service.Installer!.InstallFromFileAsync(packPath);
+            log.AppendLine($"install: success={result.Success} error={result.Error} " +
+                           $"id={result.Record?.Id} version={result.Record?.Version} dir={result.InstallDir}");
+            if (!result.Success) { File.WriteAllText(Path.Combine(outDir, "pixel-e2e-log.txt"), log.ToString()); return; }
+            service.RefreshRecords();
+            await Task.Delay(500);
+
+            var visualizers = AppearancePackService.Instance.Visualizers;
+            log.AppendLine($"visualizers registered = {visualizers.Count}");
+            foreach (var v in visualizers)
+                log.AppendLine($"  {v.Key} | {v.DisplayName} | style={v.Spec.Style} | {v.DropdownLabel}");
+
+            // ── 01 市场列表（真窗口 + 屏幕抓取）──
+            EnsureManagementWindow();
+            var management = _managementWindow;
+            if (management != null)
+            {
+                management.WindowStartupLocation = WindowStartupLocation.Manual;
+                management.Left = 60;
+                management.Top = 40;
+                management.Show();
+                management.ShowSection("plugins");
+                await Task.Delay(1400);
+                management.UpdateLayout();
+                // 市场 tab 连不上 GitHub 时只会显示缓存错误态；切到「已安装」才是这次要证的
+                var pluginsPage = FindVisualChildren<DesktopZones.Views.Pages.PluginsPage>(management)
+                    .FirstOrDefault();
+                pluginsPage?.SelectTab(1);
+                await Task.Delay(900);
+                management.UpdateLayout();
+                CaptureWindow(management, Path.Combine(outDir, "01-market.png"), 0);
+                log.AppendLine("01-market.png captured (已安装 tab)");
+            }
+
+            // ── 02 插件详情（离屏 + RenderTargetBitmap）──
+            var record = result.Record == null ? null : service.GetRecord(result.Record.Id);
+            if (record != null && result.Manifest != null)
+            {
+                var entry = new PluginCatalogEntry
+                {
+                    Id = record.Id,
+                    Kind = record.Kind,
+                    Kinds = record.Kinds,
+                    Name = result.Manifest.Name,
+                    Summary = result.Manifest.Summary,
+                    Description = result.Manifest.Description,
+                };
+                var dialog = new PluginDetailDialog(entry, record)
+                {
+                    Left = -8000,
+                    Top = -8000,
+                    ShowInTaskbar = false,
+                };
+                dialog.Show();
+                await Task.Delay(700);
+                dialog.UpdateLayout();
+                CaptureTarget(dialog, Path.Combine(outDir, "02-detail.png"), 1.5);
+                log.AppendLine("02-detail.png captured");
+                dialog.Close();
+            }
+
+            // ── 03 播放器属性面板（离屏 + RenderTargetBitmap）──
+            var player = new DesktopMediaPlayer
+            {
+                Mode = MediaDisplayMode.Bars,
+                Width = 380,
+                Height = 190,
+                BarsVisualizer = visualizers.FirstOrDefault()?.Key ?? "",
+            };
+            var panel = new PropertyWindow(player, _configService!)
+            {
+                Left = -8000,
+                Top = -8000,
+                ShowInTaskbar = false,
+            };
+            panel.Show();
+            await Task.Delay(900);
+            panel.UpdateLayout();
+            // 面板比窗口高：把「律动样式」那行滚进可视区再截（否则截到的全是开关区）
+            var builtin = LocalizationService.Instance["MediaProp.BarsVisualizer.Builtin"];
+            foreach (var combo in FindVisualChildren<System.Windows.Controls.ComboBox>(panel))
+            {
+                var texts = combo.Items.OfType<System.Windows.Controls.ComboBoxItem>()
+                    .Select(item => item.Content?.ToString() ?? "").ToList();
+                if (!texts.Contains(builtin)) continue;
+                combo.BringIntoView();
+                await Task.Delay(350);
+                panel.UpdateLayout();
+                log.AppendLine($"律动样式下拉（{texts.Count} 项）：{string.Join(" / ", texts)}");
+                break;
+            }
+            CaptureTarget(panel, Path.Combine(outDir, "03-property.png"), 1.5);
+            log.AppendLine("03-property.png captured");
+            panel.Close();
+
+            // ── 04 用装出来的样式渲染播放器实例 ──
+            int index = 0;
+            foreach (var visualizer in visualizers)
+            {
+                await RenderPixelWidgetAsync(visualizer.Spec, visualizer.Key,
+                    $"04-player-{++index:00}-{visualizer.VisualizerId}", outDir);
+            }
+            log.AppendLine($"player shots: {visualizers.Count}");
+        }
+        catch (Exception ex)
+        {
+            log.AppendLine($"FAILED {ex.GetType().Name}: {ex.Message}");
+            log.AppendLine(ex.ToString());
+        }
+        finally
+        {
+            try { File.WriteAllText(Path.Combine(outDir, "pixel-e2e-log.txt"), log.ToString()); } catch { }
+        }
+    }
+
+    /// <summary>把一个窗口整体渲染成 PNG（离屏窗口用；scale 是放大倍数）。</summary>
+    static void CaptureTarget(Window w, string path, double scale)
+    {
+        int pw = Math.Max(1, (int)Math.Round(w.ActualWidth * scale));
+        int ph = Math.Max(1, (int)Math.Round(w.ActualHeight * scale));
+        var rtb = new RenderTargetBitmap(pw, ph, 96 * scale, 96 * scale,
+            System.Windows.Media.PixelFormats.Pbgra32);
+        rtb.Render(w);
+        var enc = new PngBitmapEncoder();
+        enc.Frames.Add(BitmapFrame.Create(rtb));
+        using var fs = File.Create(path);
+        enc.Save(fs);
+    }
+
+    static IEnumerable<T> FindVisualChildren<T>(System.Windows.DependencyObject root) where T : System.Windows.DependencyObject
+    {
+        int count = System.Windows.Media.VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is T typed) yield return typed;
+            foreach (var nested in FindVisualChildren<T>(child)) yield return nested;
+        }
+    }
+
 #endif
 
     static void FullGc()

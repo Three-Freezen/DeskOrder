@@ -150,10 +150,14 @@ public partial class PluginDetailDialog : Window
         {
             AppearanceBlock.Visibility = Visibility.Visible;
             var summary = Record == null ? null : AppearancePackService.Instance.GetSummary(Record.Id);
+            int visualizerCount = Record == null ? 0 : AppearancePackService.Instance.GetVisualizerCount(Record.Id);
             AppearanceText.Text = summary is { } counts
                 ? Loc.Get("Plugin.Contents.Appearance", counts.Materials, counts.Presets)
                   + (counts.Faces > 0
                       ? "\n" + Loc.Get("Plugin.Contents.Appearance.Faces", counts.Faces)
+                      : "")
+                  + (visualizerCount > 0
+                      ? "\n" + Loc.Get("Plugin.Contents.Appearance.Visualizers", visualizerCount)
                       : "")
                 : Loc["Plugin.Appearance.Hint"];
             // 已安装外观包：在数量下面列出具体材质 / 预设名称（读安装目录，纯本地）。
@@ -320,13 +324,23 @@ public partial class PluginDetailDialog : Window
                 .Take(MaxListedAppearanceNames)
                 .ToList();
 
-            var lines = new List<string>(3);
+            // 像素律动样式：名字来自 payload.visualizers 的 name.zh/en
+            var visualizers = validation.Visualizers
+                .Select(visualizer => visualizer.Name == null ? null : chinese ? visualizer.Name.Zh : visualizer.Name.En)
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Select(name => name!.Trim())
+                .Take(MaxListedAppearanceNames)
+                .ToList();
+
+            var lines = new List<string>(4);
             if (materials.Count > 0)
                 lines.Add(Loc.Get("Plugin.Appearance.Materials", string.Join(" · ", materials)));
             if (presets.Count > 0)
                 lines.Add(Loc.Get("Plugin.Appearance.Presets", string.Join(" · ", presets)));
             if (faces.Count > 0)
                 lines.Add(Loc.Get("Plugin.Appearance.Faces", string.Join(" · ", faces)));
+            if (visualizers.Count > 0)
+                lines.Add(Loc.Get("Plugin.Appearance.Visualizers", string.Join(" · ", visualizers)));
             return string.Join("\n", lines);
         }
         catch

@@ -17,10 +17,12 @@ public sealed class AppearancePackValidation
     public List<AcrylicHelper.GlassMaterialRecipe> Materials { get; } = new();
     public List<AppearancePresetImport> Presets { get; } = new();
     public List<AppearanceFaceImport> Faces { get; } = new();
+    public List<AppearanceVisualizerImport> Visualizers { get; } = new();
 
     public int MaterialCount => Materials.Count;
     public int PresetCount => Presets.Count;
     public int FaceCount => Faces.Count;
+    public int VisualizerCount => Visualizers.Count;
     public bool Ok => Errors.Count == 0;
 }
 
@@ -43,10 +45,38 @@ public sealed class AppearanceFaceImport
     public string? PreviewPath { get; init; }
 }
 
-/// <summary>已注册的插件面盘（下拉框/时钟窗口共用）。</summary>
-public sealed class ClockFacePackEntry
+/// <summary>校验通过的一条像素律动声明；Refresh 时再补插件名。</summary>
+public sealed class AppearanceVisualizerImport
 {
     public required string Key { get; init; }
+    public required string VisualizerId { get; init; }
+    public required LocalizedText Name { get; init; }
+    public required string Path { get; init; }
+    public required PixelVisualizerSpec Spec { get; init; }
+    public string? PreviewPath { get; init; }
+}
+
+/// <summary>已注册的像素律动样式（属性面板下拉 / 播放器渲染共用）。</summary>
+public sealed class PixelVisualizerPackEntry
+{
+    public required string Key { get; init; }
+    public required string PluginId { get; init; }
+    public required string PluginName { get; init; }
+    public required string VisualizerId { get; init; }
+    public required string DisplayName { get; init; }
+    public required string SpecPath { get; init; }
+    public required PixelVisualizerSpec Spec { get; init; }
+    public string? PreviewPath { get; init; }
+    public DateTime Stamp { get; init; }
+
+    /// <summary>下拉框显示「样式名 · 插件名」。</summary>
+    public string DropdownLabel => string.IsNullOrWhiteSpace(PluginName)
+        ? DisplayName : $"{DisplayName} · {PluginName}";
+}
+
+/// <summary>已注册的插件面盘（下拉框/时钟窗口共用）。</summary>
+public sealed class ClockFacePackEntry
+{    public required string Key { get; init; }
     public required string PluginId { get; init; }
     public required string PluginName { get; init; }
     public required string FaceId { get; init; }
@@ -77,6 +107,7 @@ public sealed class AppearancePackService
     public const int MaxMaterials = 32;
     public const int MaxPresets = 32;
     public const int MaxFaces = 16;
+    public const int MaxVisualizers = 8;
     public const long MaxFileBytes = 2 * 1024 * 1024;
     const int MaxReportedErrors = 20;
 
@@ -92,8 +123,11 @@ public sealed class AppearancePackService
         new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, ClockFacePackEntry> _faces =
         new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, PixelVisualizerPackEntry> _visualizers =
+        new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, (int Materials, int Presets, int Faces)> _summaries =
         new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, int> _visualizerCounts = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, string> _errors = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>已注册的包内材质（key = <c>pack:&lt;pluginId&gt;:&lt;id&gt;</c>）。</summary>
@@ -104,17 +138,34 @@ public sealed class AppearancePackService
     public IReadOnlyList<ClockFacePackEntry> Faces =>
         _faces.Values.OrderBy(f => f.Key, StringComparer.OrdinalIgnoreCase).ToList();
 
+    /// <summary>已注册的像素律动样式（key = <c>pack:&lt;pluginId&gt;:&lt;styleId&gt;</c>）。</summary>
+    public IReadOnlyList<PixelVisualizerPackEntry> Visualizers =>
+        _visualizers.Values.OrderBy(v => v.Key, StringComparer.OrdinalIgnoreCase).ToList();
+
     /// <summary>面盘目录变化（安装/停用/卸载）。时钟下拉框和已显示的时钟窗口按它刷新。</summary>
     public event Action? FacesChanged;
+
+    /// <summary>律动样式目录变化（安装/停用/卸载）。播放器下拉框与已显示的播放器按它刷新。</summary>
+    public event Action? VisualizersChanged;
 
     /// <summary>包 id →（材质数，预设数，面盘数），用于已安装列表/详情。</summary>
     public (int Materials, int Presets, int Faces)? GetSummary(string pluginId)
         => _summaries.TryGetValue(pluginId, out var summary) ? summary : null;
 
+    /// <summary>包 id → 律动样式数（不在 <see cref="GetSummary"/> 里，避免动市场 UI 的元组签名）。</summary>
+    public int GetVisualizerCount(string pluginId)
+        => _visualizerCounts.TryGetValue(pluginId, out var count) ? count : 0;
+
     public ClockFacePackEntry? FindFace(string? key)
     {
         if (string.IsNullOrWhiteSpace(key)) return null;
         return _faces.TryGetValue(key, out var face) ? face : null;
+    }
+
+    public PixelVisualizerPackEntry? FindVisualizer(string? key)
+    {
+        if (string.IsNullOrWhiteSpace(key)) return null;
+        return _visualizers.TryGetValue(key, out var entry) ? entry : null;
     }
 
     /// <summary>包 id → 加载错误。</summary>
@@ -133,6 +184,8 @@ public sealed class AppearancePackService
     {
         var next = new Dictionary<string, AcrylicHelper.GlassMaterialRecipe>(StringComparer.OrdinalIgnoreCase);
         var nextFaces = new Dictionary<string, ClockFacePackEntry>(StringComparer.OrdinalIgnoreCase);
+        var nextVisualizers = new Dictionary<string, PixelVisualizerPackEntry>(StringComparer.OrdinalIgnoreCase);
+        var visualizerCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var summaries = new Dictionary<string, (int, int, int)>(StringComparer.OrdinalIgnoreCase);
         var errors = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
@@ -195,23 +248,51 @@ public sealed class AppearancePackService
                 }
                 summaries[record.Id] = (validation.MaterialCount, validation.PresetCount,
                     validation.FaceCount);
+                visualizerCounts[record.Id] = validation.VisualizerCount;
+                foreach (var visualizer in validation.Visualizers)
+                {
+                    var display = visualizer.Name.Get(LocalizationService.Instance.CurrentLanguage);
+                    if (string.IsNullOrWhiteSpace(display)) display = visualizer.VisualizerId;
+                    DateTime vStamp;
+                    try { vStamp = File.GetLastWriteTimeUtc(visualizer.Path); }
+                    catch { vStamp = default; }
+                    nextVisualizers[visualizer.Key] = new PixelVisualizerPackEntry
+                    {
+                        Key = visualizer.Key,
+                        PluginId = record.Id,
+                        PluginName = pluginName!,
+                        VisualizerId = visualizer.VisualizerId,
+                        DisplayName = display,
+                        SpecPath = visualizer.Path,
+                        Spec = visualizer.Spec,
+                        PreviewPath = visualizer.PreviewPath,
+                        Stamp = vStamp,
+                    };
+                }
             }
         }
 
         var facesChanged = !SameFaces(_faces, nextFaces);
+        var visualizersChanged = !SameVisualizers(_visualizers, nextVisualizers);
         var changed = !SameRecipes(_materials, next) || !SameSummaries(_summaries, summaries)
-                      || facesChanged || !SameErrors(_errors, errors);
+                      || facesChanged || visualizersChanged || !SameErrors(_errors, errors);
         _materials.Clear();
         foreach (var pair in next) _materials[pair.Key] = pair.Value;
         _faces.Clear();
         foreach (var pair in nextFaces) _faces[pair.Key] = pair.Value;
+        _visualizers.Clear();
+        foreach (var pair in nextVisualizers) _visualizers[pair.Key] = pair.Value;
         _summaries.Clear();
         foreach (var pair in summaries) _summaries[pair.Key] = pair.Value;
+        _visualizerCounts.Clear();
+        foreach (var pair in visualizerCounts) _visualizerCounts[pair.Key] = pair.Value;
         _errors.Clear();
         foreach (var pair in errors) _errors[pair.Key] = pair.Value;
         if (facesChanged) FacesChanged?.Invoke();
-        if (nextFaces.Count > 0 || errors.Count > 0)
-            DzTrace.Always($"[ClockFace] refresh enabled={pluginsEnabled} faces={nextFaces.Count} errors={errors.Count}");
+        if (visualizersChanged) VisualizersChanged?.Invoke();
+        if (nextFaces.Count > 0 || nextVisualizers.Count > 0 || errors.Count > 0)
+            DzTrace.Always($"[PixelVisualizer] refresh enabled={pluginsEnabled} " +
+                           $"faces={nextFaces.Count} visualizers={nextVisualizers.Count} errors={errors.Count}");
         return changed;
     }
 
@@ -221,6 +302,12 @@ public sealed class AppearancePackService
 
     static bool SameFaces(Dictionary<string, ClockFacePackEntry> a,
         Dictionary<string, ClockFacePackEntry> b)
+        => a.Count == b.Count && a.All(p => b.TryGetValue(p.Key, out var v)
+            && v.SpecPath == p.Value.SpecPath && v.DisplayName == p.Value.DisplayName
+            && v.Stamp == p.Value.Stamp);
+
+    static bool SameVisualizers(Dictionary<string, PixelVisualizerPackEntry> a,
+        Dictionary<string, PixelVisualizerPackEntry> b)
         => a.Count == b.Count && a.All(p => b.TryGetValue(p.Key, out var v)
             && v.SpecPath == p.Value.SpecPath && v.DisplayName == p.Value.DisplayName
             && v.Stamp == p.Value.Stamp);
@@ -383,8 +470,75 @@ public sealed class AppearancePackService
             });
         }
 
-        if (result.Ok && result.MaterialCount == 0 && result.PresetCount == 0 && result.FaceCount == 0)
-            result.Errors.Add("payload contains no materials, presets or faces");
+        foreach (var visualizer in manifest.Payload?.Visualizers ?? new List<PluginVisualizerDeclaration>())
+        {
+            if (result.Errors.Count >= MaxReportedErrors) break;
+            if (visualizer == null)
+            {
+                result.Errors.Add("visualizers[] entry must not be null");
+                continue;
+            }
+            if (result.Visualizers.Count >= MaxVisualizers)
+            {
+                result.Errors.Add($"too many visualizers (max {MaxVisualizers})");
+                break;
+            }
+            if (!PixelVisualizerSpecValidator.IsValidVisualizerId(visualizer.Id))
+            {
+                result.Errors.Add($"visualizer id is invalid: '{visualizer.Id}'");
+                continue;
+            }
+            if (visualizer.Name == null || !visualizer.Name.HasAny)
+            {
+                result.Errors.Add($"visualizer '{visualizer.Id}': name.zh/en is required");
+                continue;
+            }
+            if (!PluginPaths.IsSafeRelativePath(visualizer.File))
+            {
+                result.Errors.Add($"visualizer '{visualizer.Id}': file is unsafe");
+                continue;
+            }
+            if (!TryResolveFile(packageDir, visualizer.File, out var full, out var error))
+            {
+                result.Errors.Add($"visualizer '{visualizer.Id}': {error}");
+                continue;
+            }
+            if (!PixelVisualizerSpecValidator.TryLoad(full, out var spec, out error) || spec == null)
+            {
+                result.Errors.Add($"visualizer '{visualizer.Id}': {error}");
+                continue;
+            }
+            string? preview = null;
+            if (!string.IsNullOrWhiteSpace(visualizer.Preview))
+            {
+                if (!PluginPaths.IsSafeRelativePath(visualizer.Preview))
+                {
+                    result.Errors.Add($"visualizer '{visualizer.Id}': preview is unsafe");
+                    continue;
+                }
+                if (TryResolveFile(packageDir, visualizer.Preview!, out var previewFull, out _))
+                    preview = previewFull;
+            }
+            var key = VisualizerKey(manifest.Id, visualizer.Id);
+            if (result.Visualizers.Any(v => string.Equals(v.Key, key, StringComparison.OrdinalIgnoreCase)))
+            {
+                result.Errors.Add($"visualizer id is duplicated: {visualizer.Id}");
+                continue;
+            }
+            result.Visualizers.Add(new AppearanceVisualizerImport
+            {
+                Key = key,
+                VisualizerId = visualizer.Id,
+                Name = visualizer.Name,
+                Path = full,
+                Spec = spec,
+                PreviewPath = preview,
+            });
+        }
+
+        if (result.Ok && result.MaterialCount == 0 && result.PresetCount == 0
+            && result.FaceCount == 0 && result.VisualizerCount == 0)
+            result.Errors.Add("payload contains no materials, presets, faces or visualizers");
         return result;
     }
 
@@ -510,6 +664,39 @@ public sealed class AppearancePackService
 
     /// <summary>面盘 key：<c>pack:&lt;pluginId&gt;:&lt;faceId&gt;</c>，与材质同一命名口径。</summary>
     public static string FaceKey(string pluginId, string faceId) => $"pack:{pluginId}:{faceId}";
+
+    public static string VisualizerKey(string pluginId, string visualizerId)
+        => $"pack:{pluginId}:{visualizerId}";
+
+#if DEBUG
+    /// <summary>
+    /// 自测用（<c>--ui-pixel</c>）：把目录里的 <c>*.json</c> 直接注册成某个假插件的样式，
+    /// 绕过安装流程。只在 Debug 构建里编译，正式包永远走 <see cref="Refresh"/> 的校验。
+    /// </summary>
+    public void DebugRegisterVisualizers(string pluginId, string pluginName, string specDir)
+    {
+        if (!Directory.Exists(specDir)) return;
+        foreach (var file in Directory.GetFiles(specDir, "*.json", SearchOption.TopDirectoryOnly))
+        {
+            var id = Path.GetFileNameWithoutExtension(file);
+            if (!PixelVisualizerSpecValidator.IsValidVisualizerId(id)) continue;
+            if (!PixelVisualizerSpecValidator.TryLoad(file, out var spec, out _) || spec == null) continue;
+            var key = VisualizerKey(pluginId, id);
+            _visualizers[key] = new PixelVisualizerPackEntry
+            {
+                Key = key,
+                PluginId = pluginId,
+                PluginName = pluginName,
+                VisualizerId = id,
+                DisplayName = id,
+                SpecPath = file,
+                Spec = spec,
+                Stamp = File.GetLastWriteTimeUtc(file),
+            };
+        }
+        VisualizersChanged?.Invoke();
+    }
+#endif
 
     public static bool IsPackMaterial(string? key)
         => !string.IsNullOrEmpty(key) && key.StartsWith("pack:", StringComparison.OrdinalIgnoreCase);

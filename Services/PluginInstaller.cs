@@ -526,9 +526,14 @@ public sealed class PluginInstaller
                 var faceNote = validation.FaceCount > 0
                     ? LocalizationService.Instance.Get("Plugin.Contents.Appearance.Faces", validation.FaceCount)
                     : "";
+                var visualizerNote = validation.VisualizerCount > 0
+                    ? LocalizationService.Instance.Get("Plugin.Contents.Appearance.Visualizers",
+                        validation.VisualizerCount)
+                    : "";
                 contents = LocalizationService.Instance.Get("Plugin.Contents.Appearance",
                                validation.MaterialCount, validation.PresetCount)
-                           + (faceNote.Length > 0 ? "\n" + faceNote : "");
+                           + (faceNote.Length > 0 ? "\n" + faceNote : "")
+                           + (visualizerNote.Length > 0 ? "\n" + visualizerNote : "");
             }
 
             return new PluginPackagePreview
