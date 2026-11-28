@@ -668,7 +668,8 @@ public partial class App
                 pluginsPage?.SelectTab(1);
                 await Task.Delay(900);
                 management.UpdateLayout();
-                CaptureWindow(management, Path.Combine(outDir, "01-market.png"), 0);
+                // 用 RenderTargetBitmap 抓窗口而不是截屏：截屏会被其它窗口挡住 / 叠进别人的画面
+                CaptureTarget(management, Path.Combine(outDir, "01-market.png"), 1.0);
                 log.AppendLine("01-market.png captured (已安装 tab)");
             }
 
