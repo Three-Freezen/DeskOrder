@@ -238,6 +238,15 @@ public sealed class PluginFaceDeclaration
     public string? Preview { get; set; }
 }
 
+/// <summary>外观包里的像素律动样式声明；文件是纯参数 JSON（见 <see cref="PixelVisualizerSpec"/>）。</summary>
+public sealed class PluginVisualizerDeclaration
+{
+    public string Id { get; set; } = "";
+    public LocalizedText Name { get; set; } = new();
+    public string File { get; set; } = "";
+    public string? Preview { get; set; }
+}
+
 public sealed class PluginPayload
 {
     public List<string>? Materials { get; set; }
@@ -245,6 +254,9 @@ public sealed class PluginPayload
 
     /// <summary>外观包的指针面盘（<c>faces/*.json</c>）。</summary>
     public List<PluginFaceDeclaration>? Faces { get; set; }
+
+    /// <summary>外观包的像素律动样式（<c>visualizers/*.json</c>）。</summary>
+    public List<PluginVisualizerDeclaration>? Visualizers { get; set; }
 
     /// <summary>声明式单文件载荷（语言包的 <c>i18n/ja.json</c>）。</summary>
     public string? File { get; set; }
@@ -389,9 +401,12 @@ public sealed class PluginManifest
             else if (parsedKind == PluginKind.Appearance)
             {
                 var faceCount = Payload?.Faces?.Count ?? 0;
-                if ((Payload?.Materials?.Count ?? 0) == 0 && (Payload?.Presets?.Count ?? 0) == 0 && faceCount == 0)
-                    Err("payload must contain materials, presets or faces");
+                var visualizerCount = Payload?.Visualizers?.Count ?? 0;
+                if ((Payload?.Materials?.Count ?? 0) == 0 && (Payload?.Presets?.Count ?? 0) == 0
+                    && faceCount == 0 && visualizerCount == 0)
+                    Err("payload must contain materials, presets, faces or visualizers");
                 if (faceCount > 16) Err("payload.faces may contain at most 16 faces");
+                if (visualizerCount > 8) Err("payload.visualizers may contain at most 8 styles");
                 var faceIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var face in Payload?.Faces ?? new List<PluginFaceDeclaration>())
                 {
@@ -403,6 +418,21 @@ public sealed class PluginManifest
                         Err($"face '{face.Id}': file must be a relative path inside the package");
                     if (!string.IsNullOrWhiteSpace(face.Preview) && !PluginPaths.IsSafeRelativePath(face.Preview))
                         Err($"face '{face.Id}': preview must be a relative path inside the package");
+                }
+                var visualizerIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var visualizer in Payload?.Visualizers ?? new List<PluginVisualizerDeclaration>())
+                {
+                    if (visualizer == null) { Err("visualizers[] entry must not be null"); continue; }
+                    if (!PixelVisualizerSpecValidator.IsValidVisualizerId(visualizer.Id))
+                        Err($"visualizers[].id is invalid: '{visualizer.Id}'");
+                    else if (!visualizerIds.Add(visualizer.Id))
+                        Err($"visualizers[].id is duplicated: '{visualizer.Id}'");
+                    if (visualizer.Name == null || !visualizer.Name.HasAny)
+                        Err($"visualizer '{visualizer.Id}': name.zh/en is required");
+                    if (string.IsNullOrWhiteSpace(visualizer.File) || !PluginPaths.IsSafeRelativePath(visualizer.File))
+                        Err($"visualizer '{visualizer.Id}': file must be a relative path inside the package");
+                    if (!string.IsNullOrWhiteSpace(visualizer.Preview) && !PluginPaths.IsSafeRelativePath(visualizer.Preview))
+                        Err($"visualizer '{visualizer.Id}': preview must be a relative path inside the package");
                 }
             }
         }

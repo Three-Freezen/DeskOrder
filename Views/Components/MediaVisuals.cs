@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using DesktopZones.Helpers;
+using DesktopZones.Models;
 
 namespace DesktopZones.Views.Components;
 
@@ -53,6 +54,24 @@ public sealed class SpectrumBars : FrameworkElement
 
     /// <summary>真频谱分频数据来源（长度必须是当前条数）。返回 null 时自动退回模拟。</summary>
     public Func<float[]?>? BandProvider { get; set; }
+
+    /// <summary>
+    /// 像素律动样式（外观包提供）。null = 走内置圆角条；非 null 时整条区交给
+    /// <see cref="PixelVisualizer"/> 栅格化，条数由列数决定、圆角/条宽不再生效。
+    /// </summary>
+    public PixelVisualizerSpec? Visualizer { get; set; }
+
+    /// <summary>像素样式的单元大小覆盖（DIP，2–16）；0 = 用样式包里的 grid.cell。</summary>
+    public int CellSize { get; set; }
+
+    /// <summary>像素样式的间隙覆盖（DIP，0–4）；-1 = 用样式包里的 grid.gapX。</summary>
+    public int CellGap { get; set; } = -1;
+
+    /// <summary>「封面取色」生效时，像素样式色阶两端的覆盖色（null = 用包里的调色板）。</summary>
+    public Color? PixelAccentA { get; set; }
+
+    /// <summary>见 <see cref=PixelAccentA/>（色阶另一端）。</summary>
+    public Color? PixelAccentB { get; set; }
 
     /// <summary>颜色模式：Single / Gradient / Auto。</summary>
     public string ColorMode { get; set; } = "Gradient";
@@ -115,6 +134,12 @@ public sealed class SpectrumBars : FrameworkElement
     private bool _colorsDirty = true;
     private double _colorHue = double.NaN;
 
+    /// <summary>像素样式的逐列状态（点亮格数 / 峰值保持）。非像素样式时不用。</summary>
+    private readonly PixelVisualizer.State _pixelState = new();
+
+    /// <summary>上一次 Apply 时的样式引用：换样式才重置像素状态。</summary>
+    private PixelVisualizerSpec? _pixelStyleTag;
+
     /// <summary>当前生效的目标帧率（由 <see cref="ResolveTargetFps"/> 按用户设置 + 静音状态算出），
     /// 仅作诊断/状态缓存；真正的上限是 <see cref="TargetFps"/>。</summary>
     private int _targetFps = 30;
@@ -141,13 +166,23 @@ public sealed class SpectrumBars : FrameworkElement
     public void Apply()
     {
         int n = Math.Clamp(BarCount, 0, 100);
-        if (_shapeCount != n)
+        bool shapeChanged = _shapeCount != n;
+        bool styleChanged = !ReferenceEquals(_pixelStyleTag, Visualizer);
+        _pixelStyleTag = Visualizer;
+        if (shapeChanged)
         {
             _shapeCount = n;
             _levels = new float[n];
             _targets = new float[n];
             _transients = new float[n];
             _scratch = new float[n];
+        }
+        // 换样式 / 列数变了才清零像素状态：拖幅度、帧率之类的滑杆不该把条子打回地面重爬
+        if (shapeChanged || styleChanged)
+        {
+            _pixelState.InvalidateRamp();
+            _pixelState.Ensure(n);
+            _pixelState.Clear();
         }
         _barSeed = _rnd.NextDouble() * 6.28;   // 每次应用参数换一个相位底子，观感不呆板
         // 帧率设成 0：停止逐帧刷新，条子落在静息位置（全 0 → 贴地），
@@ -203,7 +238,10 @@ public sealed class SpectrumBars : FrameworkElement
         IsPlaying = playing;
         Frozen = frozen;
         if (wasPlaying && !playing)
+        {
             Array.Clear(_levels, 0, _levels.Length);
+            _pixelState.Clear();   // 停播：像素样式退回"只留幽灵格"，而不是冻结在最后一帧
+        }
         SyncHook();
         InvalidateVisual();
     }
@@ -317,7 +355,26 @@ public sealed class SpectrumBars : FrameworkElement
 
         PaintedFrames++;
         AdvanceSimulation(dt);
+        if (Visualizer != null) StepPixel();
         InvalidateVisual();
+    }
+
+    /// <summary>
+    /// 像素样式的一帧推进：按当前条区的设备像素尺寸算出行数，再交给
+    /// <see cref="PixelVisualizer.Step"/> 做「按格上升/下落 + 峰值保持」。
+    /// </summary>
+    private void StepPixel()
+    {
+        var spec = Visualizer;
+        if (spec == null || _levels.Length == 0) return;
+        double w = ActualWidth, h = ActualHeight;
+        if (w <= 0 || h <= 0) return;
+        var dpi = VisualTreeHelper.GetDpi(this);
+        int pw = Math.Max(1, (int)Math.Ceiling(w * dpi.DpiScaleX));
+        int ph = Math.Max(1, (int)Math.Ceiling(h * dpi.DpiScaleY));
+        var grid = PixelVisualizer.ComputeGrid(spec, _levels.Length, pw, ph,
+            dpi.DpiScaleX, dpi.DpiScaleY, Reflection, CellSize, CellGap);
+        PixelVisualizer.Step(_pixelState, _levels, grid.Rows, spec, _elapsed);
     }
 
     /// <summary>
@@ -527,8 +584,28 @@ public sealed class SpectrumBars : FrameworkElement
         int n = _levels.Length;
         double w = ActualWidth, h = ActualHeight;
         if (n == 0 || w <= 0 || h <= 0) return;
-        if (!IsPlaying || Frozen) return;
 
+        // 像素样式：暂停 / 停播也要出图（压暗的静态帧、或只剩幽灵格），
+        // 不能像内置条那样直接不画 —— 一块空白的"屏幕"比暗屏更像坏了。
+        var spec = Visualizer;
+        if (spec != null)
+        {
+            EnsureBitmap(w, h);
+            if (_bitmap == null || _pxW <= 0 || _pxH <= 0) return;
+            EnsureColors(n);
+            var dpi = VisualTreeHelper.GetDpi(this);
+            var grid = PixelVisualizer.ComputeGrid(spec, n, _pxW, _pxH,
+                dpi.DpiScaleX, dpi.DpiScaleY, Reflection, CellSize, CellGap);
+            float dim = !IsPlaying ? 0.35f : (Frozen ? 0.55f : 1f);
+            Array.Clear(_pixels, 0, _pixels.Length);
+            PixelVisualizer.Render(_pixels, _pxW, _pxH, _levels, _colors, spec, _pixelState,
+                grid, dim, Reflection, IsPlaying, PixelAccentA, PixelAccentB, _elapsed);
+            _bitmap.WritePixels(new Int32Rect(0, 0, _pxW, _pxH), _pixels, _pxW * 4, 0);
+            dc.DrawImage(_bitmap, new Rect(0, 0, w, h));
+            return;
+        }
+
+        if (!IsPlaying || Frozen) return;
         EnsureBitmap(w, h);
         RenderBarsToBitmap(w, h);
         if (_bitmap != null) dc.DrawImage(_bitmap, new Rect(0, 0, w, h));

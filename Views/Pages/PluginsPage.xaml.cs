@@ -887,10 +887,14 @@ public partial class PluginsPage : UserControl
         else if (record.KindValue == PluginKind.Appearance)
         {
             var summary = AppearancePackService.Instance.GetSummary(record.Id);
+            int visualizerCount = AppearancePackService.Instance.GetVisualizerCount(record.Id);
             if (summary is { } counts)
                 status = Loc.Get("Plugin.Appearance.Status", counts.Materials, counts.Presets)
                          + (counts.Faces > 0
                              ? " · " + Loc.Get("Plugin.Appearance.Status.Faces", counts.Faces)
+                             : "")
+                         + (visualizerCount > 0
+                             ? " · " + Loc.Get("Plugin.Appearance.Status.Visualizers", visualizerCount)
                              : "");
         }
         if (!record.Enabled && widgets > 0)

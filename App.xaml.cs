@@ -680,7 +680,10 @@ public partial class App : System.Windows.Application
         var uiCostName = ParseArgValue(e.Args, "--ui-cost=");
         var uiPagesOut = ParseArgValue(e.Args, "--ui-pages=");
         var uiBarsFps = ParseArgValue(e.Args, "--ui-bars-fps=");
-        if (uiShotDir != null || uiHoldName != null || uiCostName != null || uiPagesOut != null || uiBarsFps != null)
+        var uiPixelDir = ParseArgValue(e.Args, "--ui-pixel=");
+        var pixelE2E = ParseArgValue(e.Args, "--pixel-e2e=");
+        if (uiShotDir != null || uiHoldName != null || uiCostName != null || uiPagesOut != null
+            || uiBarsFps != null || uiPixelDir != null || pixelE2E != null)
         {
             var only = ParseArgValue(e.Args, "--ui-shot-only=");
             var holdMsText = ParseArgValue(e.Args, "--ui-hold-ms=");
@@ -694,11 +697,19 @@ public partial class App : System.Windows.Application
             // 律动条帧率自测：--ui-bars-fps=<csv> --ui-bars-out=<csv 文件>
             var barsOut = ParseArgValue(e.Args, "--ui-bars-out=")
                 ?? System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ui-bars-fps.csv");
+            // 像素律动样式自测：--ui-pixel=<visualizers 目录> --ui-pixel-out=<截图目录>
+            var pixelOut = ParseArgValue(e.Args, "--ui-pixel-out=")
+                ?? System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ui-pixel");
+            // 端到端自测：--pixel-e2e=<.dopkg> --pixel-e2e-out=<截图目录>
+            var pixelE2EOut = ParseArgValue(e.Args, "--pixel-e2e-out=")
+                ?? System.IO.Path.Combine(System.IO.Path.GetTempPath(), "pixel-e2e");
             Dispatcher.BeginInvoke(new Action(async () =>
             {
                 try
                 {
+                    if (pixelE2E != null) await RunPixelEndToEndAsync(pixelE2E, pixelE2EOut);
                     if (uiBarsFps != null) await RunUiBarsFpsProbeAsync(uiBarsFps, barsOut);
+                    if (uiPixelDir != null) await RunUiPixelProbeAsync(uiPixelDir, pixelOut);
                     if (uiPagesOut != null) await RunUiPagesAsync(pagesRounds, uiPagesOut);
                     if (uiCostName != null) await RunUiCostAsync(uiCostName, costCycles, costOut);
                     if (uiHoldName != null) await RunUiHoldAsync(uiHoldName, holdMs);

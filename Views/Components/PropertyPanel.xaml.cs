@@ -2858,6 +2858,94 @@ public partial class PropertyPanel : UserControl
         return stack;
     }
 
+    /// <summary>行不可用：置灰 + 降透明度（像素样式下「条数 / 宽度 / 圆角」用）。</summary>
+    static void SetRowEnabled(FrameworkElement? row, bool enabled)
+    {
+        if (row == null) return;
+        row.IsEnabled = enabled;
+        row.Opacity = enabled ? 1.0 : 0.45;
+    }
+
+    /// <summary>
+    /// 「律动样式」下拉：内置律动条 + 已启用外观包里的像素样式（<c>payload.visualizers</c>）。
+    /// 空 key = 内置；插件停用/卸载时显示「原样式（插件已停用）」，模型里的 key 保留，
+    /// 重新启用后自动恢复（与时钟的「指针样式」同一套行为）。
+    /// </summary>
+    FrameworkElement MakeBarsVisualizerRow(DesktopMediaPlayer media, Action onChanged)
+    {
+        var stack = new StackPanel { Margin = new Thickness(0, 2, 0, 2) };
+        stack.Children.Add(new TextBlock
+        {
+            Text = _loc["MediaProp.BarsVisualizer"],
+            FontSize = 11,
+            Foreground = (Brush)FindResource("Brush.Text.Secondary"),
+            Margin = new Thickness(0, 0, 0, 4),
+        });
+
+        var combo = ComboBoxHelper.Create();
+        combo.HorizontalAlignment = HorizontalAlignment.Stretch;
+        combo.MinWidth = 140;
+        bool suppress = false;
+
+        void Rebuild()
+        {
+            string current = media.BarsVisualizer ?? "";
+            suppress = true;
+            try
+            {
+                combo.Items.Clear();
+                combo.Items.Add(new ComboBoxItem
+                {
+                    Content = _loc["MediaProp.BarsVisualizer.Builtin"],
+                    Tag = "",
+                });
+                int selected = 0;
+                foreach (var visualizer in AppearancePackService.Instance.Visualizers)
+                {
+                    combo.Items.Add(new ComboBoxItem
+                    {
+                        Content = visualizer.DropdownLabel,
+                        Tag = visualizer.Key,
+                    });
+                    if (string.Equals(visualizer.Key, current, StringComparison.Ordinal))
+                        selected = combo.Items.Count - 1;
+                }
+                if (selected == 0 && current.Length > 0)
+                {
+                    combo.Items.Add(new ComboBoxItem
+                    {
+                        Content = _loc["MediaProp.BarsVisualizer.Missing"],
+                        Tag = current,
+                    });
+                    selected = combo.Items.Count - 1;
+                }
+                combo.SelectedIndex = selected;
+            }
+            finally { suppress = false; }
+        }
+
+        combo.DropDownOpened += (_, _) => Rebuild();
+        combo.SelectionChanged += (_, _) =>
+        {
+            if (suppress || combo.SelectedItem is not ComboBoxItem item) return;
+            media.BarsVisualizer = item.Tag as string ?? "";
+            Save(media);
+            onChanged?.Invoke();
+        };
+        Rebuild();
+
+        stack.Children.Add(combo);
+        stack.Children.Add(new TextBlock
+        {
+            Text = _loc["MediaProp.BarsVisualizerHint"],
+            FontSize = 10,
+            Foreground = (Brush)FindResource("Brush.Text.Tertiary"),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 4, 0, 0),
+        });
+        return stack;
+    }
+
     // ── Field tree for DesktopClock ──
     //
     // ponytail 2026-08-25: rebuilt to the 时钟设置 spec (属性字段分类新.txt).
@@ -3314,12 +3402,53 @@ public partial class PropertyPanel : UserControl
                 media.BarsSource = v;
                 Save(media);
             }));
-            barsSection.Children.Add(MakeSliderRow(_loc["MediaProp.BarsCount"], 0, 100, 1,
-                media.BarsCount, v => { media.BarsCount = (int)Math.Round(v); Save(media); }));
-            barsSection.Children.Add(MakeSliderRow(_loc["MediaProp.BarsWidth"], 1, 12, 1,
-                media.BarsBarWidth, v => { media.BarsBarWidth = v; Save(media); }));
-            barsSection.Children.Add(MakeCornerStyleRow(media.BarsRounded,
-                rounded => { media.BarsRounded = rounded; Save(media); }));
+
+            // ── 像素律动：样式下拉 + 单元大小 / 间隙 ──
+            // 选像素样式后「条数 / 宽度 / 圆角」三行置灰：列数改为由格子推出来，
+            // 两套规则同时生效会互相打架（留灰比"静默忽略"好解释）。
+            var countRow = MakeSliderRow(_loc["MediaProp.BarsCount"], 0, 100, 1,
+                media.BarsCount, v => { media.BarsCount = (int)Math.Round(v); Save(media); });
+            var widthRow = MakeSliderRow(_loc["MediaProp.BarsWidth"], 1, 12, 1,
+                media.BarsBarWidth, v => { media.BarsBarWidth = v; Save(media); });
+            var cornerRow = MakeCornerStyleRow(media.BarsRounded,
+                rounded => { media.BarsRounded = rounded; Save(media); });
+            var cellRow = MakeSliderRow(_loc["MediaProp.BarsCellSize"], 2, 16, 1,
+                media.BarsCellSize > 0 ? media.BarsCellSize : 6,
+                v => { media.BarsCellSize = (int)Math.Round(v); Save(media); });
+            var gapRow = MakeSliderRow(_loc["MediaProp.BarsCellGap"], 0, 4, 1,
+                media.BarsCellGap >= 0 ? media.BarsCellGap : 2,
+                v => { media.BarsCellGap = (int)Math.Round(v); Save(media); });
+            var pixelHint = new TextBlock
+            {
+                Text = _loc["MediaProp.BarsPixelHint"],
+                FontSize = 10,
+                Foreground = (Brush)FindResource("Brush.Text.Tertiary"),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 4, 0, 0),
+            };
+
+            Action? _syncPixelColoring = null;   // 颜色行在建好之后才会挂上
+            void SyncPixelRows(bool animate)
+            {
+                bool pixel = !string.IsNullOrWhiteSpace(media.BarsVisualizer)
+                             && AppearancePackService.Instance.FindVisualizer(media.BarsVisualizer) != null;
+                SetRowEnabled(countRow, !pixel);
+                SetRowEnabled(widthRow, !pixel);
+                SetRowEnabled(cornerRow, !pixel);
+                SetRowShown(cellRow, pixel, animate);
+                SetRowShown(gapRow, pixel, animate);
+                SetRowShown(pixelHint, pixel, animate);
+                _syncPixelColoring?.Invoke();
+            }
+
+            barsSection.Children.Add(MakeBarsVisualizerRow(media, () => SyncPixelRows(animate: true)));
+            barsSection.Children.Add(countRow);
+            barsSection.Children.Add(widthRow);
+            barsSection.Children.Add(cornerRow);
+            barsSection.Children.Add(cellRow);
+            barsSection.Children.Add(gapRow);
+            barsSection.Children.Add(pixelHint);
+            SyncPixelRows(animate: false);
             // 跳动幅度 / 灵敏度：面板上统一 1–100 的细调刻度，真实倍率由模型侧映射
             // （DesktopMediaPlayer.AmplitudeFromLevel / SensitivityFromLevel）。
             barsSection.Children.Add(MakeSliderRow(_loc["MediaProp.Amplitude"], 1, 100, 1,
@@ -3361,16 +3490,33 @@ public partial class PropertyPanel : UserControl
                 SetRowShown(autoIntervalRow, media.BarsColorMode == "Auto", animate);
             }
 
-            barsSection.Children.Add(MakeColorModeRow(media.BarsColorMode, v =>
+            // 颜色模式那一行要能被「像素样式」置灰，所以先建好再挂上去
+            var colorModeRow = MakeColorModeRow(media.BarsColorMode, v =>
             {
                 media.BarsColorMode = v;
                 SyncColorRows(animate: true);
                 Save(media);
-            }));
+            });
+            barsSection.Children.Add(colorModeRow);
             barsSection.Children.Add(color1Row);
             barsSection.Children.Add(color2Row);
             barsSection.Children.Add(autoIntervalRow);
             SyncColorRows(animate: false);
+
+            // 像素样式的配色由外观包决定（只有「封面取色」会替换色阶两端）→ 颜色行一起置灰
+            bool PixelSelected()
+                => !string.IsNullOrWhiteSpace(media.BarsVisualizer)
+                   && AppearancePackService.Instance.FindVisualizer(media.BarsVisualizer) != null;
+            void SyncPixelColoring()
+            {
+                bool pixel = PixelSelected();
+                SetRowEnabled(colorModeRow, !pixel);
+                SetRowEnabled(color1Row, !pixel);
+                SetRowEnabled(color2Row, !pixel);
+                SetRowEnabled(autoIntervalRow, !pixel);
+            }
+            _syncPixelColoring = SyncPixelColoring;
+            SyncPixelColoring();
 
             barsSection.Children.Add(MakeCheckRow(_loc["MediaProp.ShowDivider"], media.ShowDivider,
                 v => { media.ShowDivider = v; Save(media); }));
@@ -5141,6 +5287,9 @@ public partial class PropertyPanel : UserControl
         dst.BarsFps = src.BarsFps;              // 取消回退 / 预设应用：帧率也要跟着还原
         dst.BarsScaleV2 = src.BarsScaleV2;      // 档位刻度标记也要跟着回退，否则下次加载会误迁移
         dst.BarsSource = src.BarsSource;
+        dst.BarsVisualizer = src.BarsVisualizer;
+        dst.BarsCellSize = src.BarsCellSize;
+        dst.BarsCellGap = src.BarsCellGap;
         dst.BarsReflection = src.BarsReflection;
         dst.BarsColorMode = src.BarsColorMode;
         dst.BarsColor = src.BarsColor;
