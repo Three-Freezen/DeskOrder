@@ -311,18 +311,24 @@ public static class PixelVisualizer
         int rows = g.Rows;
         byte unlitAlpha = (byte)Math.Clamp(unlit.HasValue ? spec.Palette!.UnlitOpacity * 255 : 0, 0, 255);
         bool drawPeak = (spec.Motion?.PeakHoldMs ?? 0) > 0;
+        // 幽灵格颜色整帧不变，循环外算一次
+        Color? ghostCell = unlit.HasValue && unlitAlpha > 0
+            ? WithDim(MulAlpha(unlit.Value, unlitAlpha), dim)
+            : null;
         for (int c = 0; c < g.Cols; c++)
         {
             int n = (int)Math.Round(state.Lit[Math.Min(c, state.Lit.Length - 1)]);
             int peak = (int)Math.Round(state.Peak[Math.Min(c, state.Peak.Length - 1)]);
             int x = g.OffsetX + c * (g.CellW + g.GapX);
             var color = heightAxis ? RampAt(ramp, 1.0) : RampAt(ramp, c / Math.Max(1.0, g.Cols - 1.0));
-            // 幽灵格：整列未点亮的部分（含顶端残格）一块画完
-            if (unlit.HasValue && n < rows && unlitAlpha > 0)
+            // 幽灵格：一格一格画。整列连成一块会看成一根半透明竖条，就没有「点阵屏」的颗粒感了
+            if (ghostCell is Color ghost)
             {
-                int gh = (rows - n) * (g.CellH + g.GapY) - g.GapY;
-                Fill(px, pw, ph, x, g.OffsetY, g.CellW, gh,
-                    WithDim(MulAlpha(unlit.Value, unlitAlpha), dim));
+                for (int r = n; r < rows; r++)
+                {
+                    int gy = g.OffsetY + (rows - 1 - r) * (g.CellH + g.GapY);
+                    Fill(px, pw, ph, x, gy, g.CellW, g.CellH, ghost);
+                }
             }
             for (int r = 0; r < n; r++)
             {
@@ -330,13 +336,13 @@ public static class PixelVisualizer
                 var cell = r == n - 1 && n >= 3 ? Mix(color, peakColor, 0.30f) : color;
                 Fill(px, pw, ph, x, y, g.CellW, g.CellH, WithDim(cell, dim));
             }
-            // 峰值保持：只有「峰值真的比当前高」时才画，不会变成第二条轮廓线
+            // 峰值保持：在顶格上方画「一格」，颜色用这根条自己的色相暗一档。
+            // 用近白的 peak 色会像一排悬空的灰色方块，跟条子脱节；只有「峰值真的比当前高」
+            // 时才画，也不会变成第二条轮廓线
             if (drawPeak && peak > n && peak < rows)
             {
-                int y = g.OffsetY + (rows - 1 - peak) * (g.CellH + g.GapY);
-                int capH = Math.Max(1, (int)Math.Round(g.CellH * 0.34));
-                Fill(px, pw, ph, x + 1, y + (g.CellH - capH) / 2, Math.Max(1, g.CellW - 2), capH,
-                    WithDim(MulAlpha(peakColor, 0xB4), dim));
+                int py = g.OffsetY + (rows - 1 - peak) * (g.CellH + g.GapY);
+                Fill(px, pw, ph, x, py, g.CellW, g.CellH, WithDim(MulAlpha(color, 0x61), dim));
             }
         }
         _ = levels;
@@ -486,6 +492,9 @@ public static class PixelVisualizer
         var unlit = PixelVisualizerSpecValidator.ParseColor(palette.Unlit);
         byte unlitAlpha = (byte)Math.Clamp(palette.UnlitOpacity * 255, 0, 255);
         var tickColor = WithDim(MulAlpha(ramp[Math.Min(ramp.Length - 1, 2)], 0x28), dim);
+        Color? ghostCell = unlit.HasValue && unlitAlpha > 0
+            ? WithDim(MulAlpha(unlit.Value, unlitAlpha), dim)
+            : null;
 
         // 刻度线（画在格子后面）
         foreach (var tick in spec.Ticks ?? new List<double>())
@@ -500,10 +509,14 @@ public static class PixelVisualizer
             int n = (int)Math.Round(state.Lit[Math.Min(c, state.Lit.Length - 1)]);
             int x = g.OffsetX + c * (g.CellW + g.GapX);
             var color = RampAt(ramp, c / Math.Max(1.0, g.Cols - 1.0));
-            if (unlit.HasValue && n < g.Rows && unlitAlpha > 0)
+            // 幽灵格逐格画：整列连成一块的话，亮格之间的缝被填住，看着就是一根竖条
+            if (ghostCell is Color ghost)
             {
-                int gh = (g.Rows - n) * (g.CellH + g.GapY) - g.GapY;
-                Fill(px, pw, ph, x, g.OffsetY, g.CellW, gh, WithDim(MulAlpha(unlit.Value, unlitAlpha), dim));
+                for (int r = n; r < g.Rows; r++)
+                {
+                    int gy = g.OffsetY + (g.Rows - 1 - r) * (g.CellH + g.GapY);
+                    Fill(px, pw, ph, x, gy, g.CellW, g.CellH, ghost);
+                }
             }
             for (int r = 0; r < n; r++)
             {
