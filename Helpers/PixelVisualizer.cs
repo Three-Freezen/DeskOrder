@@ -40,6 +40,23 @@ public static class PixelVisualizer
     }
 
     /// <summary>
+    /// DIP 的「单元 + 间隙」→ 整数设备像素。先定整数节拍 <c>pitch = round((cell + gap) × dpi)</c>，
+    /// 再让间隙吃掉取整差：这样 125% 下「6 + 2 DIP」得到 8 + 2 = 10 px，而不是 8 + 3 = 11。
+    /// 两边（<see cref="ColumnsFor"/> 定列数、<see cref="ComputeGrid"/> 实际画）必须走同一个函数，
+    /// 否则会按不同的 gap 各算一遍：列数按 10 px 排、渲染按 11 px 画，右边几列就被裁掉。
+    /// </summary>
+    static void QuantizeCellGap(double cellDip, double gapDip, double dpi,
+        out int cellPx, out int gapPx)
+    {
+        if (dpi <= 0) dpi = 1;
+        if (cellDip <= 0) cellDip = 1;
+        if (gapDip < 0) gapDip = 0;
+        int pitch = Math.Max(1, (int)Math.Round((cellDip + gapDip) * dpi));
+        cellPx = Math.Clamp((int)Math.Round(cellDip * dpi), 1, pitch);
+        gapPx = Math.Max(0, pitch - cellPx);
+    }
+
+    /// <summary>
     /// 条区宽度（DIP）能排下几列。属性面板 / 组件在布局前用它定 <c>BarsCount</c>，
     /// 渲染时再由列数反推单元格边长；两边用同一个公式，所以永远对得上。
     /// </summary>
@@ -52,10 +69,9 @@ public static class PixelVisualizer
         if (cellDip <= 0) cellDip = 6;
         double gapDip = cellGapOverride >= 0 ? cellGapOverride : grid.GapX;
         if (gapDip < 0) gapDip = 0;
-        double cellPx = Math.Max(1, Math.Round(cellDip * (dpiX <= 0 ? 1 : dpiX)));
-        double gapPx = Math.Max(0, Math.Round(gapDip * (dpiX <= 0 ? 1 : dpiX)));
+        QuantizeCellGap(cellDip, gapDip, dpiX, out int cellPx, out int gapPx);
         double widthPx = widthDip * (dpiX <= 0 ? 1 : dpiX);
-        int cols = (int)Math.Floor((widthPx + gapPx) / (cellPx + gapPx));
+        int cols = (int)Math.Floor((widthPx + gapPx) / (double)(cellPx + gapPx));
         return Math.Clamp(cols, MinColumns, Math.Min(maxColumns, MaxColumns));
     }
 
@@ -69,29 +85,38 @@ public static class PixelVisualizer
         cols = Math.Clamp(cols, MinColumns, MaxColumns);
 
         double gapDip = gapOverride >= 0 ? gapOverride : g.GapX;
-        int gapX = Math.Clamp((int)Math.Round(gapDip * dpiX, MidpointRounding.AwayFromZero), 0, 24);
-
+        int gapX;
         int cellW;
         int cellH;
+        int gapY;
         if (cellOverride > 0)
         {
             // 用户把「单元大小」拖到某个值：宽度就是它，高度按样式里的比例跟着缩
-            cellW = Math.Clamp((int)Math.Round(cellOverride * dpiX, MidpointRounding.AwayFromZero), 1, 96);
+            QuantizeCellGap(cellOverride, gapDip, dpiX, out cellW, out gapX);
             double scale = g.Cell > 0 ? cellOverride / g.Cell : 1.0;
-            cellH = g.CellY > 0
-                ? Math.Clamp((int)Math.Round(g.CellY * dpiY * scale, MidpointRounding.AwayFromZero), 1, 96)
-                : cellW;
+            if (g.CellY > 0) QuantizeCellGap(g.CellY * scale, g.GapY, dpiY, out cellH, out gapY);
+            else
+            {
+                cellH = cellW;
+                gapY = Math.Max(0, (int)Math.Round((cellOverride + g.GapY) * dpiY) - cellH);
+            }
         }
         else
         {
-            // 跟随样式：宽度按可用宽 / 列数除出来，宁可两端各多 1 设备像素余量，也不留半像素
+            // 跟随样式：gap 走同一个「整数节拍」换算，cellW 再按可用宽 / 列数除出来，
+            // 宁可两端各多 1 设备像素余量，也不留半像素
+            QuantizeCellGap(g.Cell, gapDip, dpiX, out int cellPx, out gapX);
             cellW = (int)Math.Floor((widthPx - (cols - 1) * gapX) / (double)cols);
             cellW = Math.Clamp(cellW, 1, 96);
-            cellH = g.CellY > 0
-                ? Math.Clamp((int)Math.Round(g.CellY * dpiY, MidpointRounding.AwayFromZero), 1, 96)
-                : cellW;
+            if (g.CellY > 0) QuantizeCellGap(g.CellY, g.GapY, dpiY, out cellH, out gapY);
+            else
+            {
+                cellH = cellW;
+                gapY = Math.Max(0, (int)Math.Round((g.Cell + g.GapY) * dpiY) - cellH);
+            }
         }
-        int gapY = Math.Clamp((int)Math.Round(g.GapY * dpiY, MidpointRounding.AwayFromZero), 0, 24);
+        gapX = Math.Clamp(gapX, 0, 24);
+        gapY = Math.Clamp(gapY, 0, 24);
 
         int gridW = cols * cellW + (cols - 1) * gapX;
         int barH = reflection ? (int)Math.Round(heightPx * 0.80) : heightPx;
