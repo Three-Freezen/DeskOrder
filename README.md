@@ -296,6 +296,34 @@ dotnet publish DesktopZones.csproj -c Release -r win-x64 --self-contained
 
 发版用 `tools/release.ps1`：推送代码 → 打 `v<版本号>` 标签 → 等 Actions 构建完 → 用 `releases\notes-<版本号>.md`（中英双语）覆盖 Release 正文。先加 `-DryRun` 可以只做检查不推送。
 
+## 项目结构
+
+```
+DeskOrder/
+├─ App/                  App 的 partial 实现（插件实验室、诊断、截图、RTL 等，按功能分文件）
+├─ App.xaml / App.xaml.cs  应用入口
+├─ Views/                WPF 视图：分区窗口、挂件、管理窗口、设置页…
+│  ├─ Components/        可复用控件与浮动面板
+│  └─ Pages/             管理窗口内的页面
+├─ ViewModels/           视图模型
+├─ Helpers/              平台与渲染辅助（Win32、玻璃效果、壁纸采样、快捷键、短链…）
+├─ Models/               配置与领域模型
+├─ Services/             业务服务（配置、插件、更新、预设、本地化、数据根定位…）
+├─ Resources/            XAML 主题、控件样式模板、图标（图标重打包工具在 tools/dev/ico-rebuild）
+├─ i18n/                 内置中英文案 source.zh.json / source.en.json
+├─ packaging/            打包配置
+│  ├─ inno/              Inno Setup 安装器脚本
+│  └─ msix/              MSIX 清单与商店图片资产
+├─ tools/                发布脚本 pack / release / make-msix、i18n 校验
+│  └─ dev/               开发期排查脚本与小工具（不参与发布）
+├─ docs/                 商店文案、隐私政策、产品截图
+│  ├─ store/             微软商店上架素材（CSV + 截图）
+│  └─ dev/               设计与实施方案文档
+└─ website/              GitHub Pages 官网
+```
+
+构建产物 `bin/`、`obj/`、`publish/`、`releases/` 均不入库（见 `.gitignore`）。
+
 ## 未来展望
 
 - 播放器的更多主题与「只跟音乐软件」的按应用采集（P2）

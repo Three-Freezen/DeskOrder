@@ -4,7 +4,9 @@
 using System;
 using System.IO;
 
-string iconDir = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..");
+// 仓库根 = 从 bin\<配置>\<TFM>\ 上溯 6 级（net10.0 → Debug → bin → ico-rebuild → dev → tools → 仓库根）
+string iconDir = Path.Combine(AppContext.BaseDirectory,
+    "..", "..", "..", "..", "..", "..", "Resources", "Icons");
 iconDir = Path.GetFullPath(iconDir);
 
 if (args.Length > 0 && args[0] == "inspect")

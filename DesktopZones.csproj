@@ -69,15 +69,16 @@
     <RuntimeHostConfigurationOption Include="Switch.System.Windows.Input.Stylus.DisableStylusAndTouchSupport" Value="true" />
   </ItemGroup>
 
-  <!-- RebuildMultiResIco is a standalone console tool (its own .csproj). Its
-       top-level Program.Main must NOT be compiled into DeskOrder, otherwise it
-       becomes the WPF app's entry point and double-clicking DeskOrder.exe runs
-       the icon tool (and crashes looking for icon-*.png in the wrong directory). -->
+  <!-- RebuildMultiResIco is a standalone console tool (its own .csproj) under
+       tools\dev\ico-rebuild. Its top-level Program.Main must NOT be compiled into
+       DeskOrder, otherwise it becomes the WPF app's entry point and double-clicking
+       DeskOrder.exe runs the icon tool (and crashes looking for icon-*.png in the
+       wrong directory). -->
   <ItemGroup>
-    <Compile Remove="Resources\Icons\RebuildMultiResIco\**\*.cs" />
-    <None Remove="Resources\Icons\RebuildMultiResIco\**\*" />
-    <Content Remove="Resources\Icons\RebuildMultiResIco\**\*" />
-    <EmbeddedResource Remove="Resources\Icons\RebuildMultiResIco\**\*" />
+    <Compile Remove="tools\dev\ico-rebuild\**\*.cs" />
+    <None Remove="tools\dev\ico-rebuild\**\*" />
+    <Content Remove="tools\dev\ico-rebuild\**\*" />
+    <EmbeddedResource Remove="tools\dev\ico-rebuild\**\*" />
   </ItemGroup>
   <ItemGroup>
     <!-- About 页大图标：XAML 的 /Resources/... pack URI 只认内嵌 Resource 构建

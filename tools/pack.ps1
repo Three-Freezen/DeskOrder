@@ -38,7 +38,7 @@ $iscc = @("C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
           "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") |
         Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw "未找到 ISCC.exe，请先安装 Inno Setup 6: winget install JRSoftware.InnoSetup" }
-& $iscc /DAppVersion=$Version "$root\tools\DeskOrder.iss"
+& $iscc /DAppVersion=$Version "$root\packaging\inno\DeskOrder.iss"
 if ($LASTEXITCODE -ne 0) { exit 1 }
 
 if ($Push) {

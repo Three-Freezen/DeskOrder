@@ -1,5 +1,5 @@
 ; DeskOrder 安装脚本（Inno Setup 6）
-; 调用方式: ISCC.exe tools\DeskOrder.iss /DAppVersion=x.y.z
+; 调用方式: ISCC.exe packaging\inno\DeskOrder.iss /DAppVersion=x.y.z
 ; 产物: releases\DeskOrder-win-Setup.exe —— 文件名固定不带版本号，
 ;       配合 GitHub releases/latest/download/ 链接永远拿到最新版。
 ; 交互安装: 用户可选路径（默认 %LocalAppData%\Programs\DeskOrder，无需管理员），
@@ -22,14 +22,14 @@ PrivilegesRequired=lowest
 DefaultDirName={userpf}\{#MyAppName}
 DirExistsWarning=no
 DisableProgramGroupPage=yes
-OutputDir=..\releases
+OutputDir=..\..\releases
 OutputBaseFilename=DeskOrder-win-Setup
 Compression=lzma2/max
 SolidCompression=yes
 ; 升级时等待旧实例退出（我们的单实例互斥体名），再覆盖文件
 CloseApplications=yes
 AppMutex=DeskOrder_SingleInstance
-SetupIconFile=..\Resources\Icons\DesktopZones.ico
+SetupIconFile=..\..\Resources\Icons\DesktopZones.ico
 UninstallDisplayIcon={app}\Resources\Icons\DesktopZones.ico
 
 [Languages]
@@ -40,7 +40,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; \
     GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "..\publish\*"; DestDir: "{app}"; \
+Source: "..\..\publish\*"; DestDir: "{app}"; \
     Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]

@@ -285,6 +285,34 @@ Use `tools/pack.ps1` to build the installer and portable zip (requires [Inno Set
 
 Releasing is `tools/release.ps1`: push the branch, tag `v<version>`, wait for Actions to finish, then replace the auto-generated release body with `releases\notes-<version>.md` (Chinese + English). Add `-DryRun` to validate the steps without pushing.
 
+## Repository Layout
+
+```
+DeskOrder/
+├─ App/                  App partial implementations (plugin lab, diagnostics, screenshots, RTL…)
+├─ App.xaml / App.xaml.cs  Application entry point
+├─ Views/                WPF views: zone windows, widgets, management window, settings pages…
+│  ├─ Components/         Reusable controls and floating panels
+│  └─ Pages/              Pages hosted by the management window
+├─ ViewModels/           View models
+├─ Helpers/              Platform/render helpers (Win32, glass, wallpaper sampling, hotkeys…)
+├─ Models/               Config and domain models
+├─ Services/             Business services (config, plugins, updates, presets, i18n, data root…)
+├─ Resources/            XAML themes, control templates, icons (icon repack tool: tools/dev/ico-rebuild)
+├─ i18n/                 Built-in zh/en strings (source.zh.json / source.en.json)
+├─ packaging/            Packaging config
+│  ├─ inno/              Inno Setup installer script
+│  └─ msix/              MSIX manifest and Store assets
+├─ tools/                Release scripts: pack / release / make-msix, i18n validation
+│  └─ dev/               Development-only diagnostics and small utilities (not shipped)
+├─ docs/                 Store copy, privacy policy, product screenshots
+│  ├─ store/             Microsoft Store listing assets (CSV + screenshots)
+│  └─ dev/               Design and implementation documents
+└─ website/              GitHub Pages site
+```
+
+Build outputs (`bin/`, `obj/`, `publish/`, `releases/`) are git-ignored.
+
 ## Future Plans
 
 - More player themes and per-app audio capture (P2)

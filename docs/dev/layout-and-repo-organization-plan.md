@@ -1,4 +1,4 @@
-# 安装目录与仓库整理方案（初稿）
+﻿# 安装目录与仓库整理方案（初稿）
 
 > 状态：待拍板，未实施。2026-12-05
 > 目标：① 实装目录从「256 项平铺」整理成「程序 / 数据 / 卸载器」三块；② 仓库（GitHub 发布源）按职责归类；
@@ -49,7 +49,7 @@
 
 | 现象 | 来源 |
 |---|---|
-| 运行时文件平铺 | `tools/pack.ps1` / `.github/workflows/release.yml`：`dotnet publish -r win-x64 --self-contained -o publish`，`tools/DeskOrder.iss` `[Files] Source: "..\publish\*"; DestDir: "{app}"` 原样平铺 |
+| 运行时文件平铺 | `tools/pack.ps1` / `.github/workflows/release.yml`：`dotnet publish -r win-x64 --self-contained -o publish`，`packaging/inno/DeskOrder.iss` `[Files] Source: "..\publish\*"; DestDir: "{app}"` 原样平铺 |
 | 数据在安装目录 | `services/DataLocator.cs`：安装器向导选「便携模式」后写 `{app}\Data\portable.flag`，用户数据根 = `{app}\Data` |
 | 诊断日志写 exe 旁 | `Views/LoadPresetDialog.xaml.cs:190,192`：`File.AppendAllText(BaseDirectory\preset_debug.log, …)` |
 | 语言目录 | .NET 卫星程序集，按「主程序集同目录的 culture 子目录」探测，不能挪 |
@@ -65,6 +65,8 @@
 问题：① 同一 App 三套落点，排障时要问「你是标准模式还是便携模式」；② Roaming 里放插件缓存/图片不合适（漫游配置会膨胀）；③ 便携目录里的 `Data` 和程序文件同层，用户分不清哪个能删。
 
 ### 1.3 仓库 `DeskOrder`（GitHub 发布源）
+
+> 本节是整理前的快照。P0 轻量整理已于 2026-12-05 落地（结构见 §4.2），下面描述的是整理前的问题。
 
 tracked 文件 396 个 / 14.4 MB（不含本地构建产物），体量不大；问题在**结构**：
 
@@ -176,7 +178,7 @@ D:\DeskOrder\                    ← 安装根（安装器 /DIR 指向这里）
 `DeskOrder.iss` 里 `UninstallDisplayIcon` / `[Icons]` / `[Run]` 指向 `{app}\App\...`、
 `tools/pack.ps1` 的便携 zip 结构（Phase 2 再改）。
 
-### 3.3 安装器改造（`tools/DeskOrder.iss`，约 20 行）
+### 3.3 安装器改造（`packaging/inno/DeskOrder.iss`，约 20 行）
 
 1. `[Files]`：`Source: "..\publish\*"; DestDir: "{app}\App"`（其余 flags 不变）。
 2. `[Icons]` / `[Run]` / `UninstallDisplayIcon`：`{app}\DeskOrder.exe` → `{app}\App\DeskOrder.exe`；图标 → `{app}\App\Resources\Icons\DesktopZones.ico`。
@@ -341,7 +343,7 @@ DeskOrder/
 |---|---|
 | `Services/DataLocator.cs` | 数据根/便携判定（:25, :97, :106, :114） |
 | `Services/UpdateService.cs` | 更新链（:109 安装判定、:523 `/DIR=`） |
-| `tools/DeskOrder.iss` | Inno 安装布局、升级卸载、数据模式页 |
+| `packaging/inno/DeskOrder.iss` | Inno 安装布局、升级卸载、数据模式页 |
 | `tools/pack.ps1`、`.github/workflows/release.yml` | 发布产物（publish → zip → Setup → MSIX） |
 | `Views/LoadPresetDialog.xaml.cs:190` | `preset_debug.log` 写 exe 旁 |
 | `Services/PresetService.cs:46` | 旧预设迁移（可并入 DirectoryLayoutService） |

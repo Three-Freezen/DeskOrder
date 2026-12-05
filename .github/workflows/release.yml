@@ -1,4 +1,4 @@
-# 推 tag（v*）自动构建并发布 GitHub Release。
+﻿# 推 tag（v*）自动构建并发布 GitHub Release。
 name: Release
 
 on:
@@ -32,7 +32,7 @@ jobs:
         run: |
           choco install innosetup -y --no-progress
           $env:VER = ("${{ github.ref_name }}" -replace '^v','')
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=$env:VER tools/DeskOrder.iss
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=$env:VER packaging/inno/DeskOrder.iss
 
       # 未签名 MSIX(runner 自带 Windows SDK 的 makeappx)。占位身份打包,
       # 上架商店时用 Partner Center 的 Identity Name / Publisher 重打;
