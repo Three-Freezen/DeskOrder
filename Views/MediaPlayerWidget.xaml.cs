@@ -416,6 +416,8 @@ public partial class MediaPlayerWidget : Window
         Bars.BarCount = n;
         Bars.BarWidth = _player.BarsBarWidth;
         Bars.Rounded = _player.BarsRounded;
+        // 像素样式：面板上「覆盖样式配色」= 用用户自己的着色方式 / 颜色顶掉包里的色阶
+        Bars.PaletteOverride = _player.BarsPaletteOverride;
         // 面板上是 1–100 档位，渲染侧要的是倍率
         Bars.Amplitude = DesktopMediaPlayer.AmplitudeFromLevel(_player.BarsAmplitude);
         Bars.Sensitivity = DesktopMediaPlayer.SensitivityFromLevel(_player.BarsSensitivity);

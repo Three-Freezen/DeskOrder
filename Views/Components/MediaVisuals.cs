@@ -73,6 +73,10 @@ public sealed class SpectrumBars : FrameworkElement
     /// <summary>见 <see cref=PixelAccentA/>（色阶另一端）。</summary>
     public Color? PixelAccentB { get; set; }
 
+    /// <summary>像素样式：用 <see cref="ColorMode"/> / <see cref="Color1"/> / <see cref="Color2"/>
+    /// 覆盖外观包自带色阶（工厂面板的「覆盖样式配色」）。false = 用包里的 <c>palette.ramp</c>。</summary>
+    public bool PaletteOverride { get; set; }
+
     /// <summary>颜色模式：Single / Gradient / Auto。</summary>
     public string ColorMode { get; set; } = "Gradient";
     public Color Color1 { get; set; } = Color.FromRgb(0x7C, 0xF5, 0xFF);
@@ -599,7 +603,8 @@ public sealed class SpectrumBars : FrameworkElement
             float dim = !IsPlaying ? 0.35f : (Frozen ? 0.55f : 1f);
             Array.Clear(_pixels, 0, _pixels.Length);
             PixelVisualizer.Render(_pixels, _pxW, _pxH, _levels, _colors, spec, _pixelState,
-                grid, dim, Reflection, IsPlaying, PixelAccentA, PixelAccentB, _elapsed);
+                grid, dim, Reflection, IsPlaying, PixelAccentA, PixelAccentB, _elapsed,
+                BuildOverrideRamp(spec));
             _bitmap.WritePixels(new Int32Rect(0, 0, _pxW, _pxH), _pixels, _pxW * 4, 0);
             dc.DrawImage(_bitmap, new Rect(0, 0, w, h));
             return;
@@ -685,6 +690,44 @@ public sealed class SpectrumBars : FrameworkElement
         }
 
         bitmap.WritePixels(new Int32Rect(0, 0, pw, ph), pixels, pw * 4, 0);
+    }
+
+    /// <summary>
+    /// 像素模式的「覆盖样式配色」：把面板的着色方式 / 两个颜色摊成一条 N 档色阶
+    /// （N 取样式包原来有几档，抖动 4 档 / 荧光 16 级这些档位数不变）。
+    /// 单色 → 1 档；渐变 → 两色均分（按高度的样式按档取色）；自动换色 → 每档取
+    /// <see cref="AutoColorAt"/>，跟着 <see cref="_hueBase"/> 一起渐变。
+    /// 返回 null = 不覆盖（跟随包里的 <c>palette.ramp</c>）。
+    /// </summary>
+    private Color[]? BuildOverrideRamp(PixelVisualizerSpec spec)
+    {
+        if (!PaletteOverride) return null;
+        var palette = spec.Palette;
+        int bands = palette?.Ramp?.Count ?? 0;
+        if (bands <= 0) bands = 2;
+        bool heightAxis = PixelVisualizerSpecValidator.PaletteAxis(spec) == "height";
+        int count = ColorMode switch
+        {
+            "Single" => 1,
+            "Auto" => bands,
+            _ => heightAxis ? bands : 2,
+        };
+        count = Math.Clamp(count, 1, 16);
+        var ramp = new Color[count];
+        for (int i = 0; i < count; i++)
+        {
+            double t = count <= 1 ? 0 : (double)i / (count - 1);
+            ramp[i] = ColorMode switch
+            {
+                "Single" => Color1,
+                "Auto" => AutoColorAt(t),
+                _ => Lerp(Color1, Color2, t),
+            };
+        }
+        // 「封面取色」仍然替换色阶两端（与跟随样式包时的行为一致）
+        if (PixelAccentA is Color a) ramp[0] = a;
+        if (PixelAccentB is Color b && ramp.Length > 1) ramp[^1] = b;
+        return ramp;
     }
 
     /// <summary>每根条的颜色（颜色模式改 / 自动换色渐变 / 条数变时才重算）。</summary>

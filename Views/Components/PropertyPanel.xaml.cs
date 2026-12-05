@@ -3427,11 +3427,15 @@ public partial class PropertyPanel : UserControl
                 Margin = new Thickness(0, 4, 0, 0),
             };
 
-            Action? _syncPixelColoring = null;   // 颜色行在建好之后才会挂上
+            // 像素样式判定：key 有值且外观包还在（插件停用 → 当内置处理）
+            bool PixelSelected()
+                => !string.IsNullOrWhiteSpace(media.BarsVisualizer)
+                   && AppearancePackService.Instance.FindVisualizer(media.BarsVisualizer) != null;
+
+            Action? _syncPixelColoring = null;   // 颜色行 / 覆盖开关在建好之后才会挂上
             void SyncPixelRows(bool animate)
             {
-                bool pixel = !string.IsNullOrWhiteSpace(media.BarsVisualizer)
-                             && AppearancePackService.Instance.FindVisualizer(media.BarsVisualizer) != null;
+                bool pixel = PixelSelected();
                 SetRowEnabled(countRow, !pixel);
                 SetRowEnabled(widthRow, !pixel);
                 SetRowEnabled(cornerRow, !pixel);
@@ -3476,12 +3480,32 @@ public partial class PropertyPanel : UserControl
 
             // 颜色模式相关的三行一次建好，切换时只做显隐动画：
             // 不重建整棵字段树 → 三段式控件的滑块能像「圆角/尖角」那行一样滑过去。
+            //
+            // 像素样式下颜色不再是"只管内置条"：默认跟随样式包色阶，用户动一下颜色/着色方式
+            // 就自动切到「覆盖样式配色」（用面板颜色生成同档数色阶），关掉开关即回到样式包配色。
+            var paletteOverrideCb = MakeCheckRow(_loc["MediaProp.BarsPaletteOverride"],
+                media.BarsPaletteOverride, v =>
+                {
+                    media.BarsPaletteOverride = v;
+                    Save(media);
+                });
+            var paletteOverrideRow = MakeRowWithHint(paletteOverrideCb,
+                _loc["MediaProp.BarsPaletteOverrideHint"]);
+
+            void MarkPaletteOverride()
+            {
+                if (!PixelSelected() || media.BarsPaletteOverride) return;
+                media.BarsPaletteOverride = true;
+                paletteOverrideCb.IsChecked = true;   // 用户已经改了颜色，默认就切到"覆盖"
+            }
+
             var color1Row = MakeColorRow(_loc["MediaProp.Color"], media.BarsColor,
-                v => { media.BarsColor = v; Save(media); });
+                v => { media.BarsColor = v; MarkPaletteOverride(); Save(media); });
             var color2Row = MakeColorRow(_loc["MediaProp.Color2"], media.BarsColor2,
-                v => { media.BarsColor2 = v; Save(media); });
+                v => { media.BarsColor2 = v; MarkPaletteOverride(); Save(media); });
             var autoIntervalRow = MakeSliderRow(_loc["MediaProp.AutoInterval"], 1, 10, 1,
-                media.BarsAutoIntervalSec, v => { media.BarsAutoIntervalSec = v; Save(media); });
+                media.BarsAutoIntervalSec,
+                v => { media.BarsAutoIntervalSec = v; MarkPaletteOverride(); Save(media); });
 
             void SyncColorRows(bool animate)
             {
@@ -3490,33 +3514,28 @@ public partial class PropertyPanel : UserControl
                 SetRowShown(autoIntervalRow, media.BarsColorMode == "Auto", animate);
             }
 
-            // 颜色模式那一行要能被「像素样式」置灰，所以先建好再挂上去
             var colorModeRow = MakeColorModeRow(media.BarsColorMode, v =>
             {
                 media.BarsColorMode = v;
                 SyncColorRows(animate: true);
+                MarkPaletteOverride();
                 Save(media);
             });
+            barsSection.Children.Add(paletteOverrideRow);
             barsSection.Children.Add(colorModeRow);
             barsSection.Children.Add(color1Row);
             barsSection.Children.Add(color2Row);
             barsSection.Children.Add(autoIntervalRow);
             SyncColorRows(animate: false);
 
-            // 像素样式的配色由外观包决定（只有「封面取色」会替换色阶两端）→ 颜色行一起置灰
-            bool PixelSelected()
-                => !string.IsNullOrWhiteSpace(media.BarsVisualizer)
-                   && AppearancePackService.Instance.FindVisualizer(media.BarsVisualizer) != null;
-            void SyncPixelColoring()
+            // 像素样式下颜色行保持可用（不再置灰），只把「覆盖样式配色」开关显出来；
+            // 条数 / 宽度 / 圆角是结构参数（由格子大小推出来），仍然置灰。
+            void SyncPixelColoring(bool animate)
             {
-                bool pixel = PixelSelected();
-                SetRowEnabled(colorModeRow, !pixel);
-                SetRowEnabled(color1Row, !pixel);
-                SetRowEnabled(color2Row, !pixel);
-                SetRowEnabled(autoIntervalRow, !pixel);
+                SetRowShown(paletteOverrideRow, PixelSelected(), animate);
             }
-            _syncPixelColoring = SyncPixelColoring;
-            SyncPixelColoring();
+            _syncPixelColoring = () => SyncPixelColoring(animate: true);
+            SyncPixelColoring(animate: false);
 
             barsSection.Children.Add(MakeCheckRow(_loc["MediaProp.ShowDivider"], media.ShowDivider,
                 v => { media.ShowDivider = v; Save(media); }));
@@ -5295,6 +5314,7 @@ public partial class PropertyPanel : UserControl
         dst.BarsColor = src.BarsColor;
         dst.BarsColor2 = src.BarsColor2;
         dst.BarsAutoIntervalSec = src.BarsAutoIntervalSec;
+        dst.BarsPaletteOverride = src.BarsPaletteOverride;
         dst.ShowDivider = src.ShowDivider;
         dst.DividerColor = src.DividerColor;
         dst.ShowTrackInfo = src.ShowTrackInfo;

@@ -1,5 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
 
 namespace DesktopZones.Helpers;
 
@@ -30,6 +32,22 @@ public static class ComboBoxHelper
         if (height > 0) combo.Height = height;
         // ponytail: implicit Style from Controls/ComboBox.xaml handles theming — see class doc.
         if (fontSize != 12) combo.FontSize = fontSize;
+
+        // 收起状态不响应滚轮换项：WPF 的 ComboBox 在「有键盘焦点 + 鼠标悬停」时滚轮会直接
+        // 改选中项 —— 属性面板里滚一下面板就把「律动样式」换掉了。这里把滚轮让给外层
+        // ScrollViewer（仍然能滚动面板），展开时不动（下拉列表的滚动归它自己的 ScrollViewer）。
+        combo.PreviewMouseWheel += (_, e) =>
+        {
+            if (combo.IsDropDownOpen) return;
+            e.Handled = true;
+            var scroll = FindAncestor<ScrollViewer>(combo);
+            if (scroll == null) return;
+            scroll.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
+            {
+                RoutedEvent = UIElement.MouseWheelEvent,
+                Source = scroll,
+            });
+        };
         return combo;
     }
 
@@ -37,4 +55,14 @@ public static class ComboBoxHelper
     /// (see class doc) already provides PART_Popup, theme-following brushes,
     /// and hover/selected triggers.</summary>
     public static void ApplyDarkTheme(ComboBox combo) { }
+
+    static T? FindAncestor<T>(DependencyObject? node) where T : DependencyObject
+    {
+        while (node != null)
+        {
+            if (node is T match) return match;
+            node = VisualTreeHelper.GetParent(node);
+        }
+        return null;
+    }
 }

@@ -108,6 +108,11 @@ public class DesktopMediaPlayer : AppearanceModel
     public string BarsColor { get; set; } = "#7CF5FF";
     public string BarsColor2 { get; set; } = "#B58CFF";
     public double BarsAutoIntervalSec { get; set; } = 3;     // 自动换色间隔
+
+    /// <summary>像素样式下是否用面板里的「着色方式 / 颜色」覆盖外观包自带色阶。
+    /// false = 跟随样式包（A 外观包作者说了算，默认）；用户改颜色 / 着色方式时面板会自动置 true，
+    /// 关掉这个开关就回到包里的配色。内置律动条不看这个字段。</summary>
+    public bool BarsPaletteOverride { get; set; }
     public bool ShowDivider { get; set; } = true;            // 分割线
 
     /// <summary>分割线颜色（独立的 #AARRGGBB）。默认半透明白，跟主体文字脱钩，
@@ -218,6 +223,7 @@ public class DesktopMediaPlayer : AppearanceModel
             BarsReflection = BarsReflection, BarsColorMode = BarsColorMode,
             BarsColor = BarsColor, BarsColor2 = BarsColor2,
             BarsAutoIntervalSec = BarsAutoIntervalSec,
+            BarsPaletteOverride = BarsPaletteOverride,
             ShowDivider = ShowDivider, ShowTrackInfo = ShowTrackInfo,
             DividerColor = DividerColor,
             ShowControls = ShowControls, ClickToToggle = ClickToToggle, Paused = Paused,

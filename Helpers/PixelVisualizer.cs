@@ -254,7 +254,7 @@ public static class PixelVisualizer
     /// </summary>
     public static void Render(int[] pixels, int pw, int ph, float[] levels, Color[] colors,
         PixelVisualizerSpec spec, State state, Grid grid, float dim, bool reflection, bool playing,
-        Color? accentA = null, Color? accentB = null, double now = 0)
+        Color? accentA = null, Color? accentB = null, double now = 0, Color[]? rampOverride = null)
     {
         if (pixels.Length == 0 || pw <= 0 || ph <= 0) return;
         if (dim <= 0.01f) return;
@@ -268,7 +268,10 @@ public static class PixelVisualizer
         spec.Reflect ??= new PixelReflectSpec();
 
         var palette = spec.Palette;
-        var ramp = state.GetRamp(palette, colors, accentA, accentB);
+        // rampOverride = 面板「覆盖样式配色」：用户自己的色阶，直接顶掉包里的 ramp
+        var ramp = rampOverride is { Length: > 0 }
+            ? rampOverride
+            : state.GetRamp(palette, colors, accentA, accentB);
         bool heightAxis = PixelVisualizerSpecValidator.PaletteAxis(spec) == "height";
         var unlit = PixelVisualizerSpecValidator.ParseColor(palette.Unlit);
         var peakColor = PixelVisualizerSpecValidator.ParseColor(palette.Peak) ?? Colors.White;

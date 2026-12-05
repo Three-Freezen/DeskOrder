@@ -559,7 +559,9 @@ public partial class App
     /// 验证外壳像素化与组件里「选中样式 → 列数 → 频谱分段」那条链路。
     /// 离屏窗口 + RenderTargetBitmap，2× 出图。
     /// </summary>
-    async Task RenderPixelWidgetAsync(PixelVisualizerSpec spec, string key, string name, string outDir)
+    async Task RenderPixelWidgetAsync(PixelVisualizerSpec spec, string key, string name, string outDir,
+        bool paletteOverride = false, string colorMode = "Gradient",
+        string color1 = "#7CF5FF", string color2 = "#B58CFF")
     {
         var player = new DesktopMediaPlayer
         {
@@ -571,6 +573,11 @@ public partial class App
             BarsVisualizer = key,
             BarsCellSize = spec.Grid is { Cell: > 0 and <= 16 } ? (int)Math.Round(spec.Grid.Cell) : 0,
             BarsCellGap = spec.Grid == null ? -1 : (int)Math.Round(spec.Grid.GapX),
+            // 配色覆盖自测：像素样式默认跟随样式包，这里显式打开覆盖来证明面板颜色真的生效
+            BarsPaletteOverride = paletteOverride,
+            BarsColorMode = colorMode,
+            BarsColor = color1,
+            BarsColor2 = color2,
             FillColor = "#B3101418",          // 预览要有底，否则透明窗口在 PNG 里是空的
             EnableLiquidGlass = false,
             ShowControls = true,
@@ -732,6 +739,53 @@ public partial class App
             }
             CaptureTarget(panel, Path.Combine(outDir, "03-property.png"), 1.5);
             log.AppendLine("03-property.png captured");
+
+            // 颜色行 / 「覆盖样式配色」那一段也截一张（证明像素样式下颜色不再置灰）
+            var overrideLabel = LocalizationService.Instance["MediaProp.BarsPaletteOverride"];
+            var colorLabel = LocalizationService.Instance["MediaProp.Color"];
+            var colorAnchor = FindVisualChildren<System.Windows.Controls.TextBlock>(panel)
+                .FirstOrDefault(tb => (tb.Text as string) == colorLabel);
+            if (colorAnchor != null) colorAnchor.BringIntoView();
+            else
+            {
+                var cb = FindVisualChildren<System.Windows.Controls.CheckBox>(panel)
+                    .FirstOrDefault(c => (c.Content as string) == overrideLabel);
+                cb?.BringIntoView();
+            }
+            await Task.Delay(350);
+            panel.UpdateLayout();
+            // 面板比窗口高：BringIntoView 只把锚点贴到可视区底部，再往下滚一点让
+            // 「着色方式 / 律动条颜色 / 渐变颜色」整段都进画面
+            var scroller = FindVisualChildren<System.Windows.Controls.ScrollViewer>(panel)
+                .FirstOrDefault(sv => sv.IsVisible && sv.ScrollableHeight > 0);
+            if (scroller != null)
+            {
+                scroller.ScrollToVerticalOffset(scroller.VerticalOffset + 96);
+                await Task.Delay(200);
+                panel.UpdateLayout();
+            }
+            CaptureTarget(panel, Path.Combine(outDir, "03b-property-colors.png"), 1.5);
+            log.AppendLine("03b-property-colors.png captured");
+
+            // 滚轮自测：律动样式下拉收起时，滚轮不应改选中项，而应该把面板滚起来
+            var styleCombo = FindVisualChildren<System.Windows.Controls.ComboBox>(panel)
+                .FirstOrDefault(c => c.Items.OfType<System.Windows.Controls.ComboBoxItem>()
+                    .Any(item => (item.Content?.ToString() ?? "") == builtin));
+            if (styleCombo != null && System.Windows.Input.Mouse.PrimaryDevice != null)
+            {
+                int before = styleCombo.SelectedIndex;
+                double svBefore = scroller?.VerticalOffset ?? 0;
+                styleCombo.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(
+                    System.Windows.Input.Mouse.PrimaryDevice, Environment.TickCount, -120)
+                {
+                    RoutedEvent = UIElement.PreviewMouseWheelEvent,
+                    Source = styleCombo,
+                });
+                await Task.Delay(200);
+                panel.UpdateLayout();
+                log.AppendLine($"滚轮自测：选中项 {before} -> {styleCombo.SelectedIndex}；" +
+                               $"面板滚动 {(scroller?.VerticalOffset ?? 0):0}（原 {svBefore:0}）");
+            }
             panel.Close();
 
             // ── 04 用装出来的样式渲染播放器实例 ──
@@ -740,6 +794,19 @@ public partial class App
             {
                 await RenderPixelWidgetAsync(visualizer.Spec, visualizer.Key,
                     $"04-player-{++index:00}-{visualizer.VisualizerId}", outDir);
+            }
+            // ── 05 像素配色覆盖：同一条 LED，单色 / 渐变两版（证明面板颜色对像素样式生效）──
+            var led = visualizers.FirstOrDefault(v => v.VisualizerId == "led-matrix")
+                      ?? visualizers.FirstOrDefault();
+            if (led?.Spec != null)
+            {
+                await RenderPixelWidgetAsync(led.Spec, led.Key, "05-colors-01-led-single", outDir,
+                    paletteOverride: true, colorMode: "Single",
+                    color1: "#FF8A1F", color2: "#FF8A1F");
+                await RenderPixelWidgetAsync(led.Spec, led.Key, "05-colors-02-led-gradient", outDir,
+                    paletteOverride: true, colorMode: "Gradient",
+                    color1: "#FFC24A", color2: "#FF3D9A");
+                log.AppendLine("color override shots: 2");
             }
             log.AppendLine($"player shots: {visualizers.Count}");
         }
