@@ -30,7 +30,7 @@ SolidCompression=yes
 CloseApplications=yes
 AppMutex=DeskOrder_SingleInstance
 SetupIconFile=..\..\Resources\Icons\DesktopZones.ico
-UninstallDisplayIcon={app}\Resources\Icons\DesktopZones.ico
+UninstallDisplayIcon={app}\App\Resources\Icons\DesktopZones.ico
 
 [Languages]
 Name: "chinese"; MessagesFile: "ChineseSimplified.isl"
@@ -40,14 +40,44 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; \
     GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "..\..\publish\*"; DestDir: "{app}"; \
+; ponytail 2026-12-05: 程序本体放进 {app}\App\，根目录只留 App\ / Data\ / 卸载器 / 标记文件。
+Source: "..\..\publish\*"; DestDir: "{app}\App"; \
     Flags: recursesubdirs createallsubdirs ignoreversion
 
+[InstallDelete]
+; 兜底清理「旧平铺布局」的残留（旧版把 publish 输出直接铺在 {app}）。
+; 正常升级时旧卸载器会先跑并删掉这些文件；这里覆盖卸载器没跑 / 卸载失败 / 手动覆盖安装 /
+; 半旧半新这几种情况。Check: LegacyFlatRoot 保证只在确认是 DeskOrder 旧安装根时才清理，
+; 避免用户把安装目录选在共享文件夹时误删同名文件；不匹配 {app}\Data 与 {app}\Presets。
+Type: filesandordirs; Name: "{app}\App"
+Type: files; Name: "{app}\DeskOrder*"; Check: LegacyFlatRoot
+Type: filesandordirs; Name: "{app}\i18n"; Check: LegacyFlatRoot
+Type: filesandordirs; Name: "{app}\Resources"; Check: LegacyFlatRoot
+Type: filesandordirs; Name: "{app}\cs"; Check: LegacyFlatRoot
+Type: filesandordirs; Name: "{app}\de"; Check: LegacyFlatRoot
+Type: filesandordirs; Name: "{app}\es"; Check: LegacyFlatRoot
+Type: filesandordirs; Name: "{app}\fr"; Check: LegacyFlatRoot
+Type: filesandordirs; Name: "{app}\it"; Check: LegacyFlatRoot
+Type: filesandordirs; Name: "{app}\ja"; Check: LegacyFlatRoot
+Type: filesandordirs; Name: "{app}\ko"; Check: LegacyFlatRoot
+Type: filesandordirs; Name: "{app}\pl"; Check: LegacyFlatRoot
+Type: filesandordirs; Name: "{app}\pt-BR"; Check: LegacyFlatRoot
+Type: filesandordirs; Name: "{app}\ru"; Check: LegacyFlatRoot
+Type: filesandordirs; Name: "{app}\tr"; Check: LegacyFlatRoot
+Type: filesandordirs; Name: "{app}\zh-Hans"; Check: LegacyFlatRoot
+Type: filesandordirs; Name: "{app}\zh-Hant"; Check: LegacyFlatRoot
+Type: files; Name: "{app}\preset_debug.log"; Check: LegacyFlatRoot
+Type: files; Name: "{app}\preview-*.log"; Check: LegacyFlatRoot
+
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\DeskOrder.exe"
+Name: "{group}\{#MyAppName}"; Filename: "{app}\App\DeskOrder.exe"
 Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\DeskOrder.exe"; \
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\App\DeskOrder.exe"; \
     Tasks: desktopicon
+
+[UninstallDelete]
+; 安装根标记不在 [Files] 清单里，卸载时手工清一次（数据 Data\ 仍然保留）。
+Type: files; Name: "{app}\.deskorder-root"
 
 [UninstallRun]
 ; ponytail 2026-12-05: 桌面右键菜单键由应用自己写/删（HKCU\Software\Classes\DesktopBackground\
@@ -58,10 +88,10 @@ Filename: "{sys}\reg.exe"; Parameters: "delete ""HKCU\Software\Classes\DesktopBa
 
 [Run]
 ; 正常安装：向导最后的“立即运行”勾选项（静默升级时跳过）
-Filename: "{app}\DeskOrder.exe"; Description: "{cm:LaunchProgram,{#MyAppName}}"; \
+Filename: "{app}\App\DeskOrder.exe"; Description: "{cm:LaunchProgram,{#MyAppName}}"; \
     Flags: nowait postinstall skipifsilent
 ; 静默升级（应用内更新）完成后自动重启应用
-Filename: "{app}\DeskOrder.exe"; Flags: nowait runasoriginaluser; Check: SilentUpgrade
+Filename: "{app}\App\DeskOrder.exe"; Flags: nowait runasoriginaluser; Check: SilentUpgrade
 
 [Code]
 // ── ponytail 2026-08-29: 应用数据保存位置选择 ──
@@ -80,6 +110,14 @@ var
 function SilentUpgrade: Boolean;
 begin
   Result := WizardSilent;
+end;
+
+// [InstallDelete] 的 Check：仅当 {app} 仍是「旧平铺布局」的 DeskOrder 安装根时才清理。
+// 判据 = 旧版直接铺在根目录的 DeskOrder.exe / DeskOrder.dll（新版根目录只有 App\ 子目录）。
+function LegacyFlatRoot: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\DeskOrder.exe'))
+         or FileExists(ExpandConstant('{app}\DeskOrder.dll'));
 end;
 
 // 同一 AppId 已安装过（升级/重装）时，先静默卸载旧版本，避免
@@ -126,6 +164,11 @@ var
   FlagPath: String;
 begin
   if CurStep <> ssPostInstall then Exit;
+
+  // ponytail 2026-12-05: 安装根标记。程序本体在 {app}\App\，应用启动时 AppPaths 就是靠
+  // 这个标记 + unins000.exe 认出「安装根」，别删。便携 zip 里同样带一份同格式标记。
+  SaveStringToFile(ExpandConstant('{app}\.deskorder-root'), 'layout=2', False);
+
   FlagPath := ExpandConstant('{app}\Data\portable.flag');
   // 仅全新交互安装处理模式切换;升级/静默安装永不触碰 Data(模式保持)。
   if (not IsUpgradeInstall) and (not WizardSilent) then

@@ -24,8 +24,13 @@ jobs:
       - name: Portable zip
         shell: pwsh
         run: |
+          # 便携版结构与安装版一致：解压得到 DeskOrder\App\（程序）+ .deskorder-root 标记。
           New-Item -ItemType Directory -Force -Path releases | Out-Null
-          Compress-Archive -Path "publish/*" -DestinationPath "releases/DeskOrder-win-Portable.zip" -Force
+          New-Item -ItemType Directory -Force -Path "releases/portable-stage/DeskOrder/App" | Out-Null
+          Copy-Item -Path "publish/*" -Destination "releases/portable-stage/DeskOrder/App" -Recurse -Force
+          Set-Content -Path "releases/portable-stage/DeskOrder/.deskorder-root" -Value "layout=2" -Encoding ascii -NoNewline
+          Compress-Archive -Path "releases/portable-stage/DeskOrder" -DestinationPath "releases/DeskOrder-win-Portable.zip" -Force
+          Remove-Item "releases/portable-stage" -Recurse -Force
 
       - name: Inno Setup compile
         shell: pwsh

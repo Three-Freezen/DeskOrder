@@ -47,7 +47,9 @@ public class PresetService
     {
         try
         {
-            var legacyRoot = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Presets");
+            // ponytail 2026-12-05: 旧版把 Presets 放在安装根（= 旧布局的 exe 目录）；
+            // 新布局 exe 在安装根\App\ 下，所以用 InstallRoot 而不是 BaseDirectory。
+            var legacyRoot = Path.Combine(Helpers.AppPaths.InstallRoot, "Presets");
             if (!Directory.Exists(legacyRoot)) return;
             foreach (var subDir in Directory.GetDirectories(legacyRoot))
             {

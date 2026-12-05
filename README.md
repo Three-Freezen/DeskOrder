@@ -66,6 +66,21 @@ irm https://github.com/Three-Freezen/DeskOrder/releases/latest/download/DeskOrde
 
 升级：打开「设置 → 检查更新」，下载完成后自动重启安装，配置不会丢。
 
+### 安装目录结构
+
+程序本体放在 `App\` 子目录里，安装目录很干净：
+
+```
+<安装目录>\
+├─ App\              程序本体（程序 + 自带运行时 + 内置文案/图标）
+├─ Data\             仅便携模式：设置、分区、预设、插件、日志；升级/卸载不会删除
+├─ unins000.exe      卸载程序
+└─ .deskorder-root   安装标记（请勿删除）
+```
+
+默认（推荐）用户数据在 `%APPDATA%\DesktopZones`，安装目录里没有 `Data\`。
+从旧版本升级上来的用户首次启动时会自动整理：旧版平铺在安装目录里的程序文件被移进 `_legacy-backup-<时间>\`（只保留一版，可回滚），调试日志会被清掉；`Data\` 和用户自己的文件不会被动。整理报告在数据目录的 `layout.json` / `organize-report.txt`。
+
 ## 软件功能
 
 ### 桌面分区（分类管理）

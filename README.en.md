@@ -66,6 +66,21 @@ You can also grab them from the [Releases page](https://github.com/Three-Freezen
 
 Updates: open Settings → Check for updates. The app downloads, installs and restarts automatically; your configuration is preserved.
 
+### Install Folder Layout
+
+The program itself lives in the `App\` subfolder, keeping the install root tidy:
+
+```
+<install dir>\
+├─ App\              Program files (app + bundled runtime + built-in strings/icons)
+├─ Data\             Portable mode only: settings, zones, presets, plugins, logs; never removed on upgrade/uninstall
+├─ unins000.exe      Uninstaller
+└─ .deskorder-root   Install marker (do not delete)
+```
+
+By default (recommended) user data lives in `%APPDATA%\DesktopZones`, and there is no `Data\` folder in the install dir.
+On the first launch after upgrading from an older version, leftover files that old versions laid out flat in the install folder are moved into `_legacy-backup-<time>\` (a single backup is kept so it can be rolled back) and debug logs are removed; `Data\` and your own files are never touched. The report is written to `layout.json` / `organize-report.txt` in the data folder.
+
 ## Features
 
 ### Zones (desktop organization)

@@ -1,4 +1,4 @@
-﻿# 安装目录与仓库整理方案（初稿）
+# 安装目录与仓库整理方案（初稿）
 
 > 状态：待拍板，未实施。2026-12-05
 > 目标：① 实装目录从「256 项平铺」整理成「程序 / 数据 / 卸载器」三块；② 仓库（GitHub 发布源）按职责归类；
@@ -21,7 +21,7 @@
   - 现有更新链本来就是「先静默卸载旧版 → 再装新版」，旧版 246 个平铺文件会被旧卸载器自动带走，**这本身就是一次"自动整理"**；
   - 真正要新写的只有：`AppPaths`（安装根判定）+ `DirectoryLayoutService`（幂等清理/迁移/报告，覆盖 MSIX、便携 zip、卸载器没跑等边角）+ 设置页入口。
 - 单文件发布（single-file）本机实测可把程序目录压成 1 个 exe（**220 MB**）+ `i18n\`/`Resources\` 两个资源目录，但首次启动要解压原生库、杀软对大 exe 更敏感 → 作为 Phase 3 可选项，不影响本次方案。
-- 一次性成本：安装布局约 1 人日、目录整理服务约 2 人日、仓库轻量整理 0.5~1 人日。
+- 一次性成本：安装布局约 1 人日、目录整理服务约 2 人日、仓库轻量整理 0.5~1 人日。**（P0 与布局 A + 整理服务已在开发环境落地，见 §9；安装器未真机执行。）**
 - **命门是 3 处路径假设**（`unins000.exe` 在 exe 旁、`/DIR=` 传 exe 目录、`Data\portable.flag` 在 exe 旁）：搬进 `App\` 后全部失效，必须同步改成「安装根」概念，否则应用内更新会静默失效（§3.2）。
 
 ---
@@ -161,22 +161,21 @@ D:\DeskOrder\                    ← 安装根（安装器 /DIR 指向这里）
 | 2 | `Services/UpdateService.cs:523` `ApplyAndRestart` | `/DIR="{BaseDirectory}"` | 新版会把安装目录指到 `{app}\App`，升级后路径漂移 | `/DIR="{AppPaths.InstallRoot}"` |
 | 3 | `Services/DataLocator.cs:25,107` | `BaseDirectory\Data\portable.flag` / `BaseDirectory\Data` | 便携用户数据「消失」（应用改读 AppData）→ 用户看到默认配置 | 改用 `AppPaths.InstallRoot\Data`；MSIX/开发目录回退 BaseDirectory |
 
-新增 `Helpers/AppPaths.cs`（安装根判定，一次性、可测试）：
+新增 `Helpers/AppPaths.cs`（**已实现**，判定结果进程内缓存）：
 
 ```csharp
-// 判定顺序（都失败回退 BaseDirectory，行为与现在一致）：
-// 1) MSIX 打包运行 → BaseDirectory（包目录只读，数据本来就在 AppData）
-// 2) 从 BaseDirectory 向上最多查 2 层找 .deskorder-root 标记文件 → 该目录为安装根
-//    （新布局：BaseDirectory = {install}\App；便携 zip：DeskOrder\App）
-// 3) 注册表 HKCU\...\Uninstall\{GUID}_is1\InstallLocation（Inno 写入）且当前 exe 在其下
-// 4) BaseDirectory 直接含 unins000.exe（旧版布局 / 手工升级）→ BaseDirectory
-// 5) 其他（开发目录 / 旧结构便携 zip）→ BaseDirectory
+// 判定顺序（都失败回退 BaseDirectory，行为与历史一致）：
+// 1) 从 BaseDirectory 向上最多查 2 层：目录里有 .deskorder-root 标记（安装器/便携 zip 写入），
+//    或 unins000.exe（旧平铺布局 exe 目录就是根；新布局根目录有卸载器）→ 该目录为安装根；
+// 2) 都找不到 → BaseDirectory（开发目录 bin\Debug、旧结构便携 zip、MSIX 包目录）。
+// 注：没有用注册表 InstallLocation —— Inno 卸载键在极端情况下可能残留，而标记/卸载器是
+//     文件系统事实，更不容易误判；两者都缺失时按历史行为回退即可。
 ```
 
-其余需要跟随的 4 处小改：`PresetService.cs:50` 旧预设路径（改为从 `InstallRoot` 找）、
-`LoadPresetDialog.xaml.cs:190` 诊断日志（改写到 `LogsRoot` 或仍 DEBUG 限定，不再写 exe 旁）、
-`DeskOrder.iss` 里 `UninstallDisplayIcon` / `[Icons]` / `[Run]` 指向 `{app}\App\...`、
-`tools/pack.ps1` 的便携 zip 结构（Phase 2 再改）。
+其余 4 处跟随修改（**均已实现**）：`PresetService` 旧预设路径（改从 `InstallRoot` 找）、
+`LoadPresetDialog` 诊断日志（改写到 `LogsRoot`，不再写在 exe 旁）、
+`DeskOrder.iss` 的 `[Icons]` / `[Run]` / `UninstallDisplayIcon` 指向 `{app}\App\...`、
+`pack.ps1` + `release.yml` 的便携 zip 结构（`DeskOrder\App\...` + 安装根标记）。
 
 ### 3.3 安装器改造（`packaging/inno/DeskOrder.iss`，约 20 行）
 
@@ -189,33 +188,41 @@ D:\DeskOrder\                    ← 安装根（安装器 /DIR 指向这里）
    - `Type: files; Name: "{app}\preset_debug.log"`、`{app}\preview-*.log`。
    - **不用** `{app}\*.dll` 这类通配：用户可能把安装目录选在共享文件夹，通配会误删别人的文件。旧平铺运行时 DLL 的兜底清理交给应用侧（§3.4 步骤 3：以「安装根存在旧 `DeskOrder.exe`」为证据 + 「与 `App\` 内同名」为准绳逐文件处理）。
    - **绝不匹配** `{app}\Data`（便携用户数据）和 `{app}\Presets`（极旧版本的预设数据，交给应用侧迁移）。
-4. 安装器初始化时补写安装根标记：`SaveStringToFile('{app}\.deskorder-root', 'layout=2', False)`；`InitializeSetup` 已先静默卸载旧版（现有逻辑），正常情况下旧文件由旧卸载器删除，`[InstallDelete]` 只是第二道保险。
-5. 便携 zip（`pack.ps1`）：打包成 `DeskOrder\App\...` + `DeskOrder\Data\portable.flag`，让 zip 用户也拿到同样结构（会改变「zip 默认走 AppData」的现有行为，需要确认，见 §8）。
+4. `ssPostInstall` 写安装根标记：`SaveStringToFile('{app}\.deskorder-root', 'layout=2', False)`；`[InstallDelete]` 的后缀项带 `Check: LegacyFlatRoot`（只在 `{app}` 仍存在旧 `DeskOrder.exe`/`DeskOrder.dll` 时才清理，避免误删共享目录里别人的文件）。`InitializeSetup` 已先静默卸载旧版（现有逻辑），正常情况下旧文件由旧卸载器删除，`[InstallDelete]` 只是第二道保险。
+5. 便携 zip（`pack.ps1` / `release.yml`）：打包成 `DeskOrder\App\...` + `DeskOrder\.deskorder-root`；不塞 `portable.flag`，数据默认仍走 AppData（与 §7 决策一致，想要便携的用户自己放一个空 `Data\portable.flag`）。
 
-### 3.4 首启「目录整理服务」（`Services/DirectoryLayoutService.cs`）
+### 3.4 首启「目录整理服务」（`Services/DirectoryLayoutService.cs`，**已实现**）
 
-- 触发：`DataLocator.Initialize()` 内、任何 `ConfigService` / 日志读取之前；只做轻量文件操作（毫秒~几百毫秒）。
+- 触发：`DataLocator.Initialize()` 内、任何 `ConfigService` / 日志读取之前。顺序：
+  1) `RepairPortableFlagIfUnambiguous()`（Root 首次求值前）；
+  2) 建根 + 便携首启迁移（原有逻辑）；
+  3) `EnsureLayout()`（幂等，自动）。
 - 幂等凭据：`{DataRoot}\layout.json`
 
 ```json
-{ "SchemaVersion": 2, "InstallLayout": "app-subdir", "MigratedAtUtc": "2026-12-05T14:00:00Z",
-  "CleanedFiles": 3, "MovedItems": 1, "Report": ["removed preset_debug.log", "…"] }
+{ "SchemaVersion": 2, "InstallLayout": "app-subdir" | "flat",
+  "MigratedAtUtc": "...", "Status": "ok", "Report": ["…整理报告…"] }
 ```
 
   不用 config 字段做凭据：config 可能损坏、可能被降级版本重写；标记文件本身就是「已整理」的证据。
 - 步骤（每步独立 try/catch、只认白名单名字）：
-  1. `AppPaths` 判定安装根并缓存；
-  2. **便携标记确认/修复**：`InstallRoot\Data\portable.flag` 存在 → 数据根即 `Data`；
-     若无 flag 但 `InstallRoot\Data\config.json` 存在（旧安装/安装器曾清掉 flag）→ 视为旧便携安装，补写 flag 并记录，**避免用户数据被当成"不存在"**；
-  3. **旧平铺程序文件兜底清理**：仅当「当前从 `App\` 运行」且「安装根存在旧 `DeskOrder.exe`」两条件同时成立（= 确认是旧平铺布局）→ 对安装根下的文件逐个判断：① 与 `App\` 内同名（旧运行时/框架 DLL、`DeskOrder.*`、语言目录内容）→ 移到 `_legacy-backup-<yyyyMMdd>\`（不直接删；旧备份保留 1 个版本后由下次启动清理）；② 命中旧诊断日志名单 → 删除。名字对不上的一律不碰。
-  4. **诊断杂物**：`preset_debug.log` / `preview-out.log` / `preview-err.log` / 旧根 `debug.log` → 直接删（可再生，计数进报告）；
-  5. **旧预设迁移**：`InstallRoot\Presets\*.json`（极旧版本）→ `Data\Presets\`（不覆盖已有）；
-  6. **标准模式侧**：只校验/创建目录结构，不动位置；若标准模式但 `InstallRoot\Data` 里存在用户数据 → 只报告（提示可切便携/手动迁移），不自动搬；
-  7. 写 `layout.json` + `startup-trace` 一行 +（有清理时）设置页提示「目录已整理，清理 N 个旧文件」；不做托盘气泡打扰。
-- 失败策略：单步失败不阻塞启动、不写 `SchemaVersion`（下次再试）；连续失败 3 次写 `layout.failed` 并在设置页显示「手动整理」入口，避免每次启动都重复干活。
-- 安全红线：只处理白名单名字；任何移动 = copy → 校验（长度/hash）→ 再删；`Data` 内用户文件永不删除；`--data-root` 隔离模式整体跳过（自测台不碰真实目录）。
-- 可观测：设置页「安装与数据」卡片显示 安装根 / 数据根 / 上次整理时间 / 清理数 +「重新整理」「预览（dry-run）」；CLI `DeskOrder.exe --organize [--dry-run]` 供排障。
-
+  1. **便携标记修复**（Root 求值前）：无 flag、非打包、非 `--data-root`、`安装根\Data\config.json` 存在、
+     且 `%APPDATA%\DesktopZones\config.json` 不存在（= 用户没在用标准模式）→ 补写 `portable.flag`。
+     三个条件缺一不可，宁可不动也不擅自切数据落点。
+  2. **旧平铺程序文件清理**：仅当「当前从 `App\` 运行」且「安装根还留着旧 `DeskOrder.exe`」（= 确认旧布局已升级）
+     → 与 `App\` 内同名的文件/目录（旧运行时、`DeskOrder.*`、`i18n\`、`Resources\`、语言目录）移进
+     `_legacy-backup-<yyyyMMdd-HHmmss>\`；不直接删、只保留最新一版（下次启动清更早的）；
+     命中已知诊断日志名的文件直接删（可再生）；`Data\`、`Presets\`、卸载器、标记、未知名字的文件一律不碰。
+  3. **诊断杂物**：安装根 / 程序目录里的 `preset_debug.log`、`preview-*.log`、`debug*.log` 删除
+     （数据根 `logs\` 下的日志是正常日志，不碰；开发目录跳过）。
+  4. **旧预设迁移**：`安装根\Presets\*.json`（极旧版本）→ `{DataRoot}\Presets\`（不覆盖已有）。
+  5. **安装根标记兜底**：安装器安装版 + 新布局 + 标记缺失/过期 → 补写 `.deskorder-root`。
+  6. 写 `layout.json`（含报告）+ `DzTrace` 一行。
+- 失败策略：单步失败不阻塞启动，写 `layout.failed` 记录次数；连续 3 次失败后不再自动重试（CLI 强制可重试）。
+- 安全红线：白名单名字；备份不直接删；`Data` 内用户文件永不删除；`--data-root` 隔离模式整体跳过。
+- 可观测 / 可测试：`DeskOrder.exe --organize`（强制整理一次后退出，报告写 `{DataRoot}\organize-report.txt`）、
+  `--organize-dry-run`（只列动作不落盘）。两者都跳过启动时的自动整理，避免预览被自动流程抢先清理。
+- 已知未做（后续）：设置页「安装与数据」卡片（目前只有 CLI / 报告文件 / `layout.json`）。
 ### 3.5 应用内更新 → 自动整理时序
 
 ```
@@ -230,7 +237,7 @@ D:\DeskOrder\                    ← 安装根（安装器 /DIR 指向这里）
 ```
 
 - **MSIX / 商店渠道**：包目录只读，不经过 ① 的程序文件部分；② 只做数据侧整理（AppData）。
-- **便携 zip 用户**：无安装器，更新是「解压覆盖」。新版首启时若检测到旧平铺结构（`DeskOrder.dll`/`System.*.dll` 在运行根）→ 清理已知旧文件（能删则删，删不掉的列入报告）。
+- **便携 zip 用户**：无安装器，更新是「解压覆盖」。新包结构为 `DeskOrder\App\` + `DeskOrder\.deskorder-root`（数据默认仍在 AppData；想要便携就在 `DeskOrder\Data\` 放一个空的 `portable.flag`）。旧结构 zip 覆盖升级时，AppPaths 会回退成「exe 目录 = 安装根」，程序文件在运行中不动，数据侧整理照常。
 
 ### 3.6 边界情况
 
@@ -293,13 +300,13 @@ DeskOrder/
 
 | 阶段 | 内容 | 预估 | 风险 |
 |---|---|---|---|
-| **P0 仓库轻量整理** | §4.2 结构 + README 目录说明 + 删遗留（等当前改动提交后） | 0.5~1 人日 | 低（纯移动 + 编译验证） |
-| **P1 安装布局** | `AppPaths` + 3 处路径修正 + `.iss` 改造 + pack/CI 适配 + 本机装/升/卸端到端验证 | ~1 人日 | **中**（更新链是命门） |
-| **P2 目录整理服务** | `DirectoryLayoutService` + `layout.json` + 报告 + 设置页卡片 + CLI + 测试矩阵（标准/便携/MSIX/zip/旧残留） | ~2 人日 | 中（存量用户数据安全） |
+| **P0 仓库轻量整理** | §4.2 结构 + README 目录说明 + 删遗留 ✅ 已完成（2026-12-05） | 0.5~1 人日 | 低（纯移动 + 编译验证） |
+| **P1 安装布局** | `AppPaths` + 3 处路径修正 + `.iss` 改造 + pack/CI 适配 ✅ 已完成（开发环境；安装器未真机执行，见 §9） | ~1 人日 | **中**（更新链是命门） |
+| **P2 目录整理服务** | `DirectoryLayoutService` + `layout.json` + 报告 + CLI + 测试矩阵 ✅ 已完成（设置页卡片未做） | ~2 人日 | 中（存量用户数据安全） |
 | **P3（可选）** | 数据根统一/改名；single-file 发布时间实测；zip 结构 | 1~2 人日 | 中 |
 | **P4（可选）** | 版本化目录 + 原子更新/回滚 | 5~8 人日 | 高 |
 
-**发布顺序建议（两步走，别在一个版本里同时叠布局和数据迁移）：**
+**发布顺序建议（本次按「只改开发环境」落地，未发版；发版时仍建议两步走，别让存量用户第一次更新就同时叠布局和迁移）：**
 
 1. **1.2.5**：P2 的「数据侧整理」+ `AppPaths` 抽象（此时仍是旧布局，`InstallRoot == BaseDirectory`，行为不变）+ 停掉 `preset_debug.log`。让存量用户先跑一轮整理、生成 `layout.json`、验证幂等；
 2. **1.2.6**：P1 布局切换（`App\` + `[InstallDelete]` + zip 结构）。此时 1.2.5 已经会用 `AppPaths` 传 `/DIR=`，升级不会指错。
@@ -321,30 +328,61 @@ DeskOrder/
 
 ---
 
-## 7. 需要拍板（5 件事）
+## 7. 已拍板（2026-12-05）
 
-1. **程序布局选哪个先做？** A：`App\` 子目录（推荐）/ B：single-file / C：依赖 .NET 运行时。
-2. **数据根要不要本轮统一？** 建议本轮不动（只整理目录内部），把 `%APPDATA%\DesktopZones` → `%LOCALAPPDATA%\DeskOrder` 放到 P3，避免和布局迁移叠加风险。
-3. **仓库整理幅度？** 轻量（推荐，0.5~1 人日）/ 彻底 `src/`（+0.5~1 人日）；两者都建议等当前这 20 个改动提交后再动。
-4. **旧文件清理方式？** 移到 `_legacy-backup-<日期>\` 保留一版（推荐，168 MB 磁盘换可回滚）/ 直接删（省空间）。
-5. **便携 zip 行为**：新结构下 zip 默认便携（数据在解压目录 `Data\`，推荐、符合"便携"语义）/ 维持现状（默认 AppData）。
+1. **程序布局**：**A（`{app}\App\` 子目录）** —— 已按此实现。
+2. **数据根**：本轮不动（只整理目录内部）。`%APPDATA%\DesktopZones` → `%LOCALAPPDATA%\DeskOrder` 留到 P3。
+3. **仓库整理**：**轻量** —— 已完成（P0，见 §4.2）。
+4. **旧文件清理**：**移入 `_legacy-backup-<时间>\` 保留一版** —— 已实现（自动只留最新一版）。
+5. **便携 zip**：只改目录结构，不改变数据默认落点（仍 AppData）；要真正便携由用户放 `Data\portable.flag`。
 
 ---
 
-## 8. 附：本机可立即执行的部分
+## 8. 本机可立即执行的部分
 
-- **仓库 P0**：等当前这 20 个改动提交/推送后即可做，纯 `git mv` + 编译验证，风险低。
-- **实装目录**：**不能手工拖拽**——挪 `DeskOrder.exe` 会让 unins/更新链/快捷方式全部失效。需要 P1 代码 + 新安装包，跑一次「新 Setup 覆盖安装」完成迁移后，再看目录是否变成 §2.3 的样子。
+- **仓库 P0**：✅ 已完成并提交（`0e98ac6`）。
+- **实装目录**：**不能手工拖拽**——挪 `DeskOrder.exe` 会让 unins/更新链/快捷方式全部失效。等新版本发布后走一次应用内更新（或新 Setup 覆盖安装）完成迁移；迁移后目录见 §2.3。
 - **外层工作区**：可随时执行（worktree 清理、`_scratch`/`性能优化` 外移、根目录残留删除），不影响仓库和实装。
 
-### 关键代码/脚本索引
+### 关键代码/脚本索引（整理后）
 
 | 文件 | 作用 |
 |---|---|
-| `Services/DataLocator.cs` | 数据根/便携判定（:25, :97, :106, :114） |
-| `Services/UpdateService.cs` | 更新链（:109 安装判定、:523 `/DIR=`） |
-| `packaging/inno/DeskOrder.iss` | Inno 安装布局、升级卸载、数据模式页 |
-| `tools/pack.ps1`、`.github/workflows/release.yml` | 发布产物（publish → zip → Setup → MSIX） |
-| `Views/LoadPresetDialog.xaml.cs:190` | `preset_debug.log` 写 exe 旁 |
-| `Services/PresetService.cs:46` | 旧预设迁移（可并入 DirectoryLayoutService） |
-| `App.xaml.cs:2554`、`App.UiShot.cs:79` | 从 `BaseDirectory\Resources\Icons` 加载图标（布局不变，继续可用） |
+| `Helpers/AppPaths.cs` | 安装根判定（标记文件 / unins000.exe / 回退 exe 目录） |
+| `Services/DataLocator.cs` | 数据根、便携模式判定（改经 `AppPaths.InstallRoot`） |
+| `Services/DirectoryLayoutService.cs` | 目录整理：便携标记修复、旧平铺清理（保留一版备份）、诊断日志清理、旧预设迁移、`layout.json` |
+| `Services/UpdateService.cs` | 应用内更新（`IsInstalledBuild` / `/DIR=` 改经安装根） |
+| `App.xaml.cs` | 启动早期挂接整理服务；`--organize` / `--organize-dry-run` CLI |
+| `packaging/inno/DeskOrder.iss` | `[Files] DestDir={app}\App`、`[InstallDelete]`、`[Icons]/[Run]`、`.deskorder-root` |
+| `tools/pack.ps1`、`.github/workflows/release.yml` | 便携 zip = `DeskOrder\App\` + 标记；Setup 编译 |
+
+---
+
+## 9. 实施记录（2026-12-05，开发环境）
+
+**已落地（本地提交，未推送、未发版）：**
+
+| 提交 | 内容 |
+|---|---|
+| `75825d3` | 桌面右键菜单、挂件锁定/最小化、插件日历样式（此前工作区改动） |
+| `b046d8d` | 两份方案文档 |
+| `0e98ac6` | 仓库轻量整理（App/、tools/dev、packaging/inno、docs/store、docs/dev、README 结构） |
+| 安装布局 A 那次提交 | `AppPaths` + 3 处路径修正 + 目录整理服务 + 便携 zip 结构 + 安装器改造 + README 安装目录说明 |
+
+**开发环境验证（全部在 `_scratch` 假安装根 / 隔离数据目录里做，没碰真实安装 D:\DeskOrder）：**
+
+1. 构建：`dotnet build` Debug 0 警告 0 错误；`pack.ps1` 全链路成功（publish → portable zip 70.1 MB → Inno Setup 编译成功，Setup 50.6 MB）。
+2. 假安装根（`DeskOrder\App\` + 旧版平铺 14 个文件/目录 + 诊断日志 + 用户自己的 `my-notes.txt` + 便携 `Data\`）：
+   - `--organize-dry-run`：只列动作，**零改动**（入口数、旧文件、备份目录、marker 全部不变）；
+   - `--organize`：0.4~1.1 秒完成；旧平铺文件/目录移入 `_legacy-backup-<时间>\`、诊断日志删除、补写 `.deskorder-root`、写 `layout.json`（`InstallLayout=app-subdir`）；**`my-notes.txt` 与 `Data\` 原样保留**；
+   - 再跑一次：无新备份、无改动（幂等）；旧备份自动收敛到只剩最新一版。
+3. 便携 zip：解压后结构为 `DeskOrder\App\` + `.deskorder-root`；在解压目录放 `Data\portable.flag` 后 `--organize` 正确识别安装根/数据根（退出码 0）。
+4. 开发目录正常启动（`--ui-pages`）：9.1 秒完成、退出码 0；开发数据目录写出 `layout.json`（`InstallLayout=flat`），未误判为安装版。
+5. `--data-root` 隔离模式：报告明确跳过安装目录步骤，不碰真实目录。
+
+**已知限制 / 未做：**
+
+- 安装器**未在本机真机执行**（会在 HKCU 注册卸载项、静默卸载真实的 D:\DeskOrder 安装，并改写桌面右键菜单注册表，风险过高）。发布前必须在一台干净 Win10/Win11 虚拟机或备用机做一遍「旧版 → 新版」覆盖安装演练（含便携/标准两种数据模式、旧卸载器被跳过的情况）。
+- 设置页「安装与数据」卡片（整理状态 / 手动整理按钮）未做，目前只有 CLI + 报告文件。
+- MSIX 渠道未改动（包目录只读，数据侧整理照常运行）。
+- 数据根统一/改名（P3）、single-file 发布（P3）、版本化目录（P4）未做。

@@ -30,7 +30,17 @@ if ($LASTEXITCODE -ne 0) { exit 1 }
 
 Write-Host "==> 便携版 zip"
 New-Item -ItemType Directory -Force -Path "$root\releases" | Out-Null
-Compress-Archive -Path "$root\publish\*" -DestinationPath "$root\releases\DeskOrder-win-Portable.zip" -Force
+# ponytail 2026-12-05: 便携版也改成「程序在 App\ 子目录」的整洁结构：
+#   解压得到 DeskOrder\App\（程序）+ DeskOrder\.deskorder-root（安装根标记）。
+# 数据位置默认仍是系统 AppData（与历史行为一致）；想要真正便携，在 DeskOrder\Data\
+# 里放一个空的 portable.flag 即可（DataLocator 会据此把用户数据收进 Data\）。
+$portableStage = Join-Path $root "releases\portable-stage"
+if (Test-Path $portableStage) { Remove-Item $portableStage -Recurse -Force }
+New-Item -ItemType Directory -Force -Path (Join-Path $portableStage "DeskOrder\App") | Out-Null
+Copy-Item -Path "$root\publish\*" -Destination (Join-Path $portableStage "DeskOrder\App") -Recurse -Force
+Set-Content -Path (Join-Path $portableStage "DeskOrder\.deskorder-root") -Value "layout=2" -Encoding ascii -NoNewline
+Compress-Archive -Path (Join-Path $portableStage "DeskOrder") -DestinationPath "$root\releases\DeskOrder-win-Portable.zip" -Force
+Remove-Item $portableStage -Recurse -Force
 
 Write-Host "==> Inno Setup 编译安装包"
 $iscc = @("C:\Program Files (x86)\Inno Setup 6\ISCC.exe",

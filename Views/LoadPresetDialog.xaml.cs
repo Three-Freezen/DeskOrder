@@ -175,6 +175,20 @@ public partial class LoadPresetDialog : Window, INotifyPropertyChanged
 
     // ── Items wrapping ──
 
+    /// <summary>ponytail 2026-12-05: 诊断日志改写到数据目录 logs\（旧实现在 exe 旁
+    /// 落 preset_debug.log，程序目录改 App\ 后仍会往安装根丢垃圾且随更新残留）。
+    /// 失败静默 —— 诊断日志不能影响预设对话框本身。</summary>
+    static void WriteDiagnosticLog(string text)
+    {
+        try
+        {
+            var dir = Services.DataLocator.LogsRoot;
+            System.IO.Directory.CreateDirectory(dir);
+            System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "preset_debug.log"), text);
+        }
+        catch { }
+    }
+
     private void RebuildItems()
     {
         _items.Clear();
@@ -187,9 +201,9 @@ public partial class LoadPresetDialog : Window, INotifyPropertyChanged
                 else
                     log.AppendLine($"  Name='{p.Name}' type={p.GetType().Name}");
             }
-            System.IO.File.AppendAllText(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "preset_debug.log"), log.ToString());
+            WriteDiagnosticLog(log.ToString());
         } catch (Exception ex) {
-            System.IO.File.AppendAllText(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "preset_debug.log"), "EX: " + ex);
+            WriteDiagnosticLog("EX: " + ex);
         }
         foreach (var p in _presets)
         {

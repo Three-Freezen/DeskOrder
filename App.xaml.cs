@@ -203,7 +203,38 @@ public partial class App : System.Windows.Application
         var dataRootArg = e.Args.FirstOrDefault(a => a.StartsWith(dataRootPrefix, StringComparison.OrdinalIgnoreCase));
         if (dataRootArg != null && dataRootArg.Length > dataRootPrefix.Length)
             Services.DataLocator.OverrideRoot = dataRootArg[dataRootPrefix.Length..];
+
+        // ponytail 2026-12-05: 目录整理 CLI（排障 / 端到端验证用）。
+        //   --organize            强制整理一次（含旧平铺残留清理），写报告后退出
+        //   --organize-dry-run    只列动作不落盘
+        // 两者都跳过启动时的自动整理，否则自动流程会先把"待清理"的现场处理掉，预览就空了。
+        var organizeDryRun = e.Args.Any(a => a.Equals("--organize-dry-run", StringComparison.OrdinalIgnoreCase));
+        var organizeRun = organizeDryRun
+            || e.Args.Any(a => a.Equals("--organize", StringComparison.OrdinalIgnoreCase));
+        if (organizeRun) Services.DirectoryLayoutService.SuppressAutoRun = true;
+
         Services.DataLocator.Initialize();
+
+        if (organizeRun)
+        {
+            try
+            {
+                Services.DirectoryLayoutService.RunCli(organizeDryRun);
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    System.IO.File.WriteAllText(
+                        System.IO.Path.Combine(Services.DataLocator.Root, "organize-report.txt"),
+                        "整理失败: " + ex);
+                }
+                catch { }
+            }
+            // 没有创建任何窗口/托盘图标，直接退出（报告落在数据根目录）。
+            Shutdown();
+            return;
+        }
 
         StartupTrace($"01 process-start ver={AppVersion.Current} packaged={Services.DataLocator.IsPackaged} portable={Services.DataLocator.IsPortable} os={Environment.OSVersion.Version} cmd={string.Join(' ', e.Args)}");
 

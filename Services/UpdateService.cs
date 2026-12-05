@@ -103,10 +103,11 @@ public sealed class UpdateService
     /// 下载、安装全部由 Microsoft Store 负责;GitHub 侧载 MSIX 是占位身份,走 MSIX 渠道。</summary>
     public static bool IsStorePackage => IsRunningPackaged && DataLocator.PackageIdentityName == StoreIdentityName;
 
-    /// <summary>本进程是否由安装器安装而来：Inno 安装必然在 {app} 落一个 unins000.exe。
+    /// <summary>本进程是否由安装器安装而来：Inno 安装必然在安装根落一个 unins000.exe
+    /// （ponytail 2026-12-05：程序已挪进 {installRoot}\App\，不能再只看 exe 目录）。
     /// 开发目录运行（dotnet run / bin\Debug）没有 → 不支持应用内更新。</summary>
     public static bool IsInstalledBuild =>
-        File.Exists(Path.Combine(AppContext.BaseDirectory, "unins000.exe"));
+        File.Exists(Path.Combine(AppPaths.InstallRoot, AppPaths.UninstallerName));
 
     /// <summary>本环境是否支持应用内更新：安装器版走 Setup 渠道，MSIX 打包版走
     /// MSIX 渠道（商店身份除外——商店版由商店更新）；只有开发目录运行（dotnet run /
@@ -516,11 +517,12 @@ file sealed class GitHubSetupChannel : GitHubReleaseChannelBase
     {
         if (!File.Exists(UpdateService.SetupDownloadPath))
             throw new InvalidOperationException("No installer downloaded yet");
-        // /SILENT：无向导仅进度；/DIR= 原安装路径；Inno CloseApplications+AppMutex
-        // 会等本进程退出后接管；[Run] 的静默项装完自动重启应用。
+        // /SILENT：无向导仅进度；/DIR= 安装根（ponytail 2026-12-05：程序在
+        // {installRoot}\App\，安装根是它的上级，不能再传 exe 目录）；
+        // Inno CloseApplications+AppMutex 会等本进程退出后接管；[Run] 的静默项装完自动重启应用。
         Process.Start(new ProcessStartInfo(UpdateService.SetupDownloadPath)
         {
-            Arguments = $"/SILENT /DIR=\"{AppContext.BaseDirectory.TrimEnd('\\')}\"",
+            Arguments = $"/SILENT /DIR=\"{AppPaths.InstallRoot.TrimEnd('\\')}\"",
             UseShellExecute = true,
         });
         System.Windows.Application.Current.Shutdown();

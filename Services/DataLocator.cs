@@ -2,27 +2,31 @@ using System;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using DesktopZones.Helpers;
 
 namespace DesktopZones.Services;
 
 /// <summary>
 /// ponytail 2026-08-29: 用户数据根目录定位。安装器(DeskOrder.iss)向导里可选
 /// "系统 AppData(推荐)" 或 "软件安装文件夹(便携模式)";选便携时安装器在
-/// 安装目录写 Data\portable.flag,本类据此把所有用户数据(config.json / Notes /
-/// Presets / lang / 日志)从 %APPDATA%\DesktopZones 切到 安装目录\Data。
+/// 安装根写 Data\portable.flag,本类据此把所有用户数据(config.json / Notes /
+/// Presets / lang / 日志)从 %APPDATA%\DesktopZones 切到 安装根\Data。
 /// 各服务一律经 Root / LogsRoot 取根,不再散落 SpecialFolder 调用。
 /// 便携模式首启把 AppData 里的既有数据搬进 Data(幂等:目标已有同名文件则跳过),
 /// 实现"选择后自动创建对应文件夹并接管既有用户数据"。标准模式行为与历史版本一致。
 /// 注意:in-app 更新走 Setup.exe /SILENT(跳过选择页),Data 文件夹与 marker 不被
 /// 安装器触碰(Inno 只删 [Files] 清单内文件),模式跨升级保持。
+/// ponytail 2026-12-05: 程序目录改为 {installRoot}\App\ 后,"exe 目录"不再等于
+/// 安装根 —— 便携标记与数据根统一经 <see cref="AppPaths.InstallRoot"/> 定位;
+/// 开发目录/旧结构便携 zip/MSIX 下 InstallRoot 回退为 exe 目录,行为不变。
 /// </summary>
 public static class DataLocator
 {
     static bool? _portable;
 
-    /// <summary>便携判定标记:安装器在用户选择"保存在软件文件夹"后写入。</summary>
+    /// <summary>便携判定标记:安装器在用户选择"保存在软件文件夹"后写入安装根 Data\。</summary>
     public static string PortableFlagPath => Path.Combine(
-        AppContext.BaseDirectory, "Data", "portable.flag");
+        AppPaths.InstallRoot, "Data", "portable.flag");
 
     static bool? _packaged;
 
@@ -104,7 +108,7 @@ public static class DataLocator
 
     /// <summary>用户数据根目录(config.json / Notes / Presets / lang 的共同父目录)。</summary>
     public static string Root => OverrideRoot ?? (IsPortable
-        ? Path.Combine(AppContext.BaseDirectory, "Data")
+        ? Path.Combine(AppPaths.InstallRoot, "Data")
         : Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "DesktopZones"));
@@ -123,9 +127,21 @@ public static class DataLocator
     /// App 启动最早处调用一次(先于任何 ConfigService / LocalizationService 访问):
     /// 确保根目录存在("自动创建对应文件夹");便携模式且 Data 还是空壳时把 AppData
     /// 里的既有用户数据搬过来。失败(权限/占用)只放弃迁移,不阻塞启动。
+    /// ponytail 2026-12-05: 前后各插一步目录整理 —— 先补可能的便携标记(否则 Root
+    /// 会误判成标准模式、用户数据"消失"),再在根就绪后做旧平铺目录兜底清理。
+    /// 两步都幂等、失败静默;详见 <see cref="DirectoryLayoutService"/>。
     /// </summary>
     public static void Initialize()
     {
+        try
+        {
+            DirectoryLayoutService.RepairPortableFlagIfUnambiguous();
+        }
+        catch
+        {
+            // 标记修复是防御性动作,失败就按现有标记走。
+        }
+
         try
         {
             Directory.CreateDirectory(Root);
@@ -135,6 +151,15 @@ public static class DataLocator
         {
             // 落点创建失败是致命环境问题,但各服务自己 CreateDirectory 时仍会给
             // 出二次机会;这里吞掉以保证启动不被日志/迁移类故障卡死。
+        }
+
+        try
+        {
+            DirectoryLayoutService.EnsureLayout();
+        }
+        catch
+        {
+            // 目录整理永远不阻塞启动。
         }
     }
 
