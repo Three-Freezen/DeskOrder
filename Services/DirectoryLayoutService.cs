@@ -107,7 +107,9 @@ public static class DirectoryLayoutService
     // ─────────────────────────────────────────────────────────────────────
 
     /// <summary>启动时自动调用（幂等）：布局版本已是最新、或连续失败过多时直接返回。
-    /// --data-root 隔离模式（自测台）整体跳过：整理会碰安装目录/数据根，自测台不碰真实目录。</summary>
+    /// --data-root 隔离模式（自测台）整体跳过：整理会碰安装目录/数据根，自测台不碰真实目录。
+    /// 注意：布局版本已是最新时仍会做一次「残留补扫」—— 1.2.5 曾经因为安装器先删掉
+    /// 证据文件而漏清一整个安装根的运行时文件，用户不该等到再下一个版本才被收拾干净。</summary>
     public static void EnsureLayout()
     {
         if (SuppressAutoRun || OverrideActive()) return;
@@ -115,7 +117,11 @@ public static class DirectoryLayoutService
         {
             var marker = TryReadMarker();
             CleanupOldBackups();
-            if (marker != null && marker.SchemaVersion >= AppPaths.LayoutSchemaVersion) return;
+            if (marker != null && marker.SchemaVersion >= AppPaths.LayoutSchemaVersion)
+            {
+                if (HasLegacyFlatResidue()) Run(dryRun: false);
+                return;
+            }
             if (ReadFailedAttempts() >= MaxFailedAttempts) return;
             Run(dryRun: false);
         }
@@ -264,9 +270,14 @@ public static class DirectoryLayoutService
     // ─────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// 仅当「当前从 {installRoot}\App\ 运行」且「安装根还留着旧版 DeskOrder.exe」时执行 ——
-    /// 两个条件同时成立才说明安装根是旧平铺布局且已升级成功。处理规则：
-    ///   · 与 App\ 内同名的文件（旧运行时/框架/应用文件）→ 移进 _legacy-backup-&lt;时间戳&gt;\
+    /// 清理 1.2.4 及以前的「旧平铺布局」残留：安装根下与 App\ 内同名的文件/目录。
+    ///
+    /// ponytail 2026-12-05 修复：原实现要求「安装根还存在旧 DeskOrder.exe」才动手，但
+    /// 1.2.5 的安装器 [InstallDelete] 会先把 DeskOrder.* 删掉（证据没了）、246 个运行时
+    /// 文件又不在安装器清理范围内 → 一个安装根的旧文件永久残留，还写进了 layout.json(ok)。
+    /// 现在判据改为：「从 App\ 子目录运行」+「安装根确实是我们自己的（unins000.exe 或
+    /// .deskorder-root 标记）」→ 扫描安装根，只搬与 App\ 同名、或已知旧运行时版本化文件名
+    /// （mscordaccore_*.dll）的文件；其余规则不变：
     ///   · 与 App\ 内同名的目录（旧 i18n\ / Resources\ / 语言目录）→ 整目录移进备份
     ///   · 已知诊断日志 → 直接删（可再生）
     ///   · Data\ / Presets\ / 备份目录 / 卸载器 / 标记 / 说明文件 → 一律不碰
@@ -276,9 +287,9 @@ public static class DirectoryLayoutService
     {
         if (DataLocator.IsPackaged) return;
         if (!AppPaths.IsAppSubdirLayout) return;                        // 程序目录就是安装根：运行中的文件不能动
+        if (!AppPaths.IsInstalledBuild && !File.Exists(AppPaths.RootMarkerPath)) return;  // 安装根不是我们装的
         var installRoot = AppPaths.InstallRoot;
         var programDir = AppPaths.BaseDirectory;
-        if (!File.Exists(Path.Combine(installRoot, "DeskOrder.exe"))) return;
 
         var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
         var backupDir = Path.Combine(installRoot, BackupPrefix + stamp);
@@ -296,7 +307,7 @@ public static class DirectoryLayoutService
         {
             var name = Path.GetFileName(file);
             if (IsProtectedRootFile(name)) continue;
-            if (File.Exists(Path.Combine(programDir, name)))
+            if (File.Exists(Path.Combine(programDir, name)) || IsKnownStaleRuntimeFile(name))
             {
                 EnsureBackup();
                 if (dryRun)
@@ -391,6 +402,52 @@ public static class DirectoryLayoutService
             if (name.Equals(p, StringComparison.OrdinalIgnoreCase)) return true;
         return name.StartsWith("preview-", StringComparison.OrdinalIgnoreCase)
                && name.EndsWith(".log", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// 旧版运行时里「文件名带版本号、新版只保留一份」的残留文件 —— 靠「与 App\ 同名」判断
+    /// 会漏掉它们。目前已知只有 CoreCLR 调试器 DAC（mscordaccore_amd64_amd64_10.0.xxxx.dll）；
+    /// 只认这一种精确前缀，避免把用户自己的文件当成残留。
+    /// </summary>
+    static bool IsKnownStaleRuntimeFile(string name) =>
+        name.StartsWith("mscordaccore_", StringComparison.OrdinalIgnoreCase)
+        && name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// 快速判断安装根是否还有旧平铺残留（布局版本已最新时的补扫入口，正常情况 O(250) 次存在性检查）。
+    /// 判据与 <see cref="CleanupLegacyFlatInstall"/> 完全一致，避免「检测说有、清理却没动」。
+    /// </summary>
+    static bool HasLegacyFlatResidue()
+    {
+        if (DataLocator.IsPackaged || !AppPaths.IsAppSubdirLayout) return false;
+        if (!AppPaths.IsInstalledBuild && !File.Exists(AppPaths.RootMarkerPath)) return false;
+        try
+        {
+            var installRoot = AppPaths.InstallRoot;
+            var programDir = AppPaths.BaseDirectory;
+            foreach (var file in Directory.GetFiles(installRoot))
+            {
+                var name = Path.GetFileName(file);
+                if (IsProtectedRootFile(name)) continue;
+                if (File.Exists(Path.Combine(programDir, name)) || IsKnownStaleRuntimeFile(name))
+                    return true;
+            }
+            foreach (var dir in Directory.GetDirectories(installRoot))
+            {
+                var name = Path.GetFileName(dir);
+                if (name.Equals("App", StringComparison.OrdinalIgnoreCase)
+                    || name.Equals("Data", StringComparison.OrdinalIgnoreCase)
+                    || name.Equals("Presets", StringComparison.OrdinalIgnoreCase)
+                    || name.StartsWith(BackupPrefix, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (Directory.Exists(Path.Combine(programDir, name))) return true;
+            }
+        }
+        catch
+        {
+            // 目录不可读等异常：当作没有残留，下次启动再试。
+        }
+        return false;
     }
 
     // ─────────────────────────────────────────────────────────────────────

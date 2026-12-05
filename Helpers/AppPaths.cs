@@ -23,8 +23,11 @@ public static class AppPaths
     /// <summary>Inno 卸载器文件名；存在即视为「安装器安装版」。</summary>
     public const string UninstallerName = "unins000.exe";
 
-    /// <summary>当前目录布局版本（写进 layout.json / 标记文件，用于幂等整理）。</summary>
-    public const int LayoutSchemaVersion = 2;
+    /// <summary>当前目录布局版本（写进 layout.json / 标记文件，用于幂等整理）。
+    /// ponytail 2026-12-05 v3：1.2.5 的首启清理有个缺陷 —— 安装器/旧卸载器先把旧
+    /// <c>DeskOrder.exe</c> 删了，而清理逻辑拿它当「旧平铺布局」证据，导致 240 多个
+    /// 运行时文件留在安装根、还写进了 <c>layout.json(ok)</c>。v3 强制重跑一次整理。</summary>
+    public const int LayoutSchemaVersion = 3;
 
     /// <summary>exe 所在目录（= <see cref="AppContext.BaseDirectory"/>，去尾部分隔符）。</summary>
     public static string BaseDirectory { get; } = TrimEnd(AppContext.BaseDirectory);

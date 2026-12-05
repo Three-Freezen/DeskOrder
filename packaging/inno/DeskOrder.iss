@@ -45,29 +45,54 @@ Source: "..\..\publish\*"; DestDir: "{app}\App"; \
     Flags: recursesubdirs createallsubdirs ignoreversion
 
 [InstallDelete]
-; 兜底清理「旧平铺布局」的残留（旧版把 publish 输出直接铺在 {app}）。
+; 兜底清理「旧平铺布局」的残留（1.2.4 及以前把 publish 输出直接铺在 {app}）。
 ; 正常升级时旧卸载器会先跑并删掉这些文件；这里覆盖卸载器没跑 / 卸载失败 / 手动覆盖安装 /
-; 半旧半新这几种情况。Check: LegacyFlatRoot 保证只在确认是 DeskOrder 旧安装根时才清理，
-; 避免用户把安装目录选在共享文件夹时误删同名文件；不匹配 {app}\Data 与 {app}\Presets。
+; 半旧半新这几种情况。Check: LegacyFlatLayout 只在「安装根确实是我们自己的」时才清理
+; （有 .deskorder-root 标记，或旧版 DeskOrder.exe/DeskOrder.dll）—— 避免用户把安装目录
+; 选在共享文件夹时误删别人的同名文件；不匹配 {app}\Data 与 {app}\Presets。
 Type: filesandordirs; Name: "{app}\App"
-Type: files; Name: "{app}\DeskOrder*"; Check: LegacyFlatRoot
-Type: filesandordirs; Name: "{app}\i18n"; Check: LegacyFlatRoot
-Type: filesandordirs; Name: "{app}\Resources"; Check: LegacyFlatRoot
-Type: filesandordirs; Name: "{app}\cs"; Check: LegacyFlatRoot
-Type: filesandordirs; Name: "{app}\de"; Check: LegacyFlatRoot
-Type: filesandordirs; Name: "{app}\es"; Check: LegacyFlatRoot
-Type: filesandordirs; Name: "{app}\fr"; Check: LegacyFlatRoot
-Type: filesandordirs; Name: "{app}\it"; Check: LegacyFlatRoot
-Type: filesandordirs; Name: "{app}\ja"; Check: LegacyFlatRoot
-Type: filesandordirs; Name: "{app}\ko"; Check: LegacyFlatRoot
-Type: filesandordirs; Name: "{app}\pl"; Check: LegacyFlatRoot
-Type: filesandordirs; Name: "{app}\pt-BR"; Check: LegacyFlatRoot
-Type: filesandordirs; Name: "{app}\ru"; Check: LegacyFlatRoot
-Type: filesandordirs; Name: "{app}\tr"; Check: LegacyFlatRoot
-Type: filesandordirs; Name: "{app}\zh-Hans"; Check: LegacyFlatRoot
-Type: filesandordirs; Name: "{app}\zh-Hant"; Check: LegacyFlatRoot
-Type: files; Name: "{app}\preset_debug.log"; Check: LegacyFlatRoot
-Type: files; Name: "{app}\preview-*.log"; Check: LegacyFlatRoot
+Type: files; Name: "{app}\DeskOrder*"; Check: LegacyFlatLayout
+Type: filesandordirs; Name: "{app}\i18n"; Check: LegacyFlatLayout
+Type: filesandordirs; Name: "{app}\Resources"; Check: LegacyFlatLayout
+Type: filesandordirs; Name: "{app}\cs"; Check: LegacyFlatLayout
+Type: filesandordirs; Name: "{app}\de"; Check: LegacyFlatLayout
+Type: filesandordirs; Name: "{app}\es"; Check: LegacyFlatLayout
+Type: filesandordirs; Name: "{app}\fr"; Check: LegacyFlatLayout
+Type: filesandordirs; Name: "{app}\it"; Check: LegacyFlatLayout
+Type: filesandordirs; Name: "{app}\ja"; Check: LegacyFlatLayout
+Type: filesandordirs; Name: "{app}\ko"; Check: LegacyFlatLayout
+Type: filesandordirs; Name: "{app}\pl"; Check: LegacyFlatLayout
+Type: filesandordirs; Name: "{app}\pt-BR"; Check: LegacyFlatLayout
+Type: filesandordirs; Name: "{app}\ru"; Check: LegacyFlatLayout
+Type: filesandordirs; Name: "{app}\tr"; Check: LegacyFlatLayout
+Type: filesandordirs; Name: "{app}\zh-Hans"; Check: LegacyFlatLayout
+Type: filesandordirs; Name: "{app}\zh-Hant"; Check: LegacyFlatLayout
+; 旧自包含发布平铺在根目录的运行时 / 框架 / 原生库。
+; ponytail 2026-12-05 补：1.2.5 只清了 DeskOrder*，这 240+ 个文件留给应用侧清理；
+; 而应用侧又因为 DeskOrder.exe 先被删掉而没触发，结果它们全部留在安装根。
+Type: files; Name: "{app}\System.*.dll"; Check: LegacyFlatLayout
+Type: files; Name: "{app}\Microsoft.*.dll"; Check: LegacyFlatLayout
+Type: files; Name: "{app}\mscor*.dll"; Check: LegacyFlatLayout
+Type: files; Name: "{app}\mscordaccore_*.dll"; Check: LegacyFlatLayout
+Type: files; Name: "{app}\coreclr.dll"; Check: LegacyFlatLayout
+Type: files; Name: "{app}\clr*.dll"; Check: LegacyFlatLayout
+Type: files; Name: "{app}\host*.dll"; Check: LegacyFlatLayout
+Type: files; Name: "{app}\Presentation*.dll"; Check: LegacyFlatLayout
+Type: files; Name: "{app}\WindowsBase.dll"; Check: LegacyFlatLayout
+Type: files; Name: "{app}\UIAutomation*.dll"; Check: LegacyFlatLayout
+Type: files; Name: "{app}\ReachFramework.dll"; Check: LegacyFlatLayout
+Type: files; Name: "{app}\Accessibility.dll"; Check: LegacyFlatLayout
+Type: files; Name: "{app}\DirectWriteForwarder.dll"; Check: LegacyFlatLayout
+Type: files; Name: "{app}\PenImc_cor3.dll"; Check: LegacyFlatLayout
+Type: files; Name: "{app}\wpfgfx_cor3.dll"; Check: LegacyFlatLayout
+Type: files; Name: "{app}\vcruntime140_cor3.dll"; Check: LegacyFlatLayout
+Type: files; Name: "{app}\D3DCompiler_47_cor3.dll"; Check: LegacyFlatLayout
+Type: files; Name: "{app}\createdump.exe"; Check: LegacyFlatLayout
+Type: files; Name: "{app}\WinRT.Runtime.dll"; Check: LegacyFlatLayout
+Type: files; Name: "{app}\msquic.dll"; Check: LegacyFlatLayout
+Type: files; Name: "{app}\netstandard.dll"; Check: LegacyFlatLayout
+Type: files; Name: "{app}\preset_debug.log"; Check: LegacyFlatLayout
+Type: files; Name: "{app}\preview-*.log"; Check: LegacyFlatLayout
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\App\DeskOrder.exe"
@@ -112,12 +137,29 @@ begin
   Result := WizardSilent;
 end;
 
-// [InstallDelete] 的 Check：仅当 {app} 仍是「旧平铺布局」的 DeskOrder 安装根时才清理。
-// 判据 = 旧版直接铺在根目录的 DeskOrder.exe / DeskOrder.dll（新版根目录只有 App\ 子目录）。
-function LegacyFlatRoot: Boolean;
+// [InstallDelete] 的 Check：只在「安装根确实是 DeskOrder 自己的目录」时才清理。
+//   · {app}\.deskorder-root 标记 —— 1.2.5 及以后的安装器写入（升级到更新版本时已存在）；
+//   · 旧平铺布局的 DeskOrder.exe / DeskOrder.dll —— 1.2.4 及以前安装在根目录。
+//
+// ponytail 2026-12-05 关键修复：Check 必须「只判定一次并缓存」。InstallDelete 是**按条目
+// 顺序逐条**执行 + 逐条求值 Check 的 —— 旧版写法里 `{app}\DeskOrder*` 那条先把
+// DeskOrder.exe/.dll 删掉，后面 i18n / 语言目录 / 运行时文件各条的 Check 就都变成 false，
+// 整批都被跳过（1.2.4→1.2.5 实测：240+ 运行时文件、15 个目录全留在安装根）。
+// 第一次求值发生在任何删除之前，此处做快照即可保证所有条目口径一致。
+var
+  LegacyFlatDone: Boolean;
+  LegacyFlatDetected: Boolean;
+
+function LegacyFlatLayout: Boolean;
 begin
-  Result := FileExists(ExpandConstant('{app}\DeskOrder.exe'))
-         or FileExists(ExpandConstant('{app}\DeskOrder.dll'));
+  if not LegacyFlatDone then
+  begin
+    LegacyFlatDone := True;
+    LegacyFlatDetected := FileExists(ExpandConstant('{app}\.deskorder-root'))
+                       or FileExists(ExpandConstant('{app}\DeskOrder.exe'))
+                       or FileExists(ExpandConstant('{app}\DeskOrder.dll'));
+  end;
+  Result := LegacyFlatDetected;
 end;
 
 // 同一 AppId 已安装过（升级/重装）时，先静默卸载旧版本，避免
