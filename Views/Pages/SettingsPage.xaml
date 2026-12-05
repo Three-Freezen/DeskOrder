@@ -33,6 +33,11 @@
                     Checked="ImagePreview_Changed" Unchecked="ImagePreview_Changed"/>
           <TextBlock Text="{loc:Loc Key=Settings.ImagePreview.Hint}" FontSize="11" Margin="24,0,0,8"
                      Foreground="{DynamicResource Brush.Text.Tertiary}" TextWrapping="Wrap"/>
+          <CheckBox x:Name="DesktopContextMenuBox" Content="{loc:Loc Key=Settings.DesktopContextMenu}" Margin="0,6,0,2"
+                    Foreground="{DynamicResource Brush.Text.Primary}"
+                    Checked="DesktopContextMenu_Changed" Unchecked="DesktopContextMenu_Changed"/>
+          <TextBlock Text="{loc:Loc Key=Settings.DesktopContextMenu.Hint}" FontSize="11" Margin="24,0,0,8"
+                     Foreground="{DynamicResource Brush.Text.Tertiary}" TextWrapping="Wrap"/>
           <Grid Margin="0,8,0,8">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*"/>

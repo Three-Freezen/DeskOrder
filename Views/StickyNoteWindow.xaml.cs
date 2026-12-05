@@ -1595,11 +1595,12 @@ public partial class StickyNoteWindow : Window
         PropertyWindowService.OpenOrFocus(_note, this);
     }
 
-    // ponytail 2026-08-27: 最小化 = 最小化到任务栏。
-    void Minimize_Click(object s, RoutedEventArgs e)
-    {
-        WindowState = WindowState.Minimized;
-    }
+    // ponytail 2026-12-05: 右键「最小化」不能再走 WindowState.Minimized —— 这些透明
+    // 无边框、无任务栏按钮的桌面窗口一旦被最小化，会缩到桌面左下角且很难恢复
+    // （用户反馈的现象）。改走与标题栏隐藏完全同一条路径 HideNote()：由
+    // EnableRestoreButton 决定是折叠成 36×36 恢复按钮还是彻底隐藏。语义与分区右键
+    //「最小化」的 HideZone_Click → HideZone() 一致。
+    void Minimize_Click(object s, RoutedEventArgs e) => HideNote();
 
     void Delete_Click(object s, RoutedEventArgs e)
     {

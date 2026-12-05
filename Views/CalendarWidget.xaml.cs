@@ -97,8 +97,13 @@ public partial class CalendarWidget : Window
     /// <summary>右键菜单图标（方案 B · 简笔）：Opened 兜底 —— 不管菜单是
     /// ContextMenuService 自动弹的还是代码里手动 IsOpen 的，这里都会补一次。
     /// 与 MenuIconBinder.Hook 是两条路，Apply 幂等，重复调用无副作用。</summary>
-    void WidgetMenu_Opened(object s, RoutedEventArgs e) =>
+    void WidgetMenu_Opened(object s, RoutedEventArgs e)
+    {
+        // ponytail 2026-12-05: 属性面板改 StartOnMonday 不会主动刷新菜单 Header，
+        // 每次打开菜单兜底同步一次，避免标签过期（与 MenuIconBinder.Apply 同一个 Opened 兜底思路）。
+        RefreshStartOnMondayHeader();
         MenuIconBinder.Apply(s as ContextMenu, LockBtn.Content as string);
+    }
     private Action<string>? _langChanged;
 
     // ponytail: 位置防抖保存 — 拖拽移动后持久化 X/Y（与分区 ZoneWindow 一致）。
@@ -143,6 +148,7 @@ public partial class CalendarWidget : Window
         // ponytail: always sync FillRect, even when hidden — closes the
         // "model blue, screen yellow" desync that ShowCalendar used to reveal.
         SyncFillRect();
+        ApplyStyleFillFloor();
         if (MainContent.Visibility == Visibility.Visible)
             ApplyAcrylic();
         ApplyBackgroundImage();
@@ -162,6 +168,8 @@ public partial class CalendarWidget : Window
         // 角上还从描边弧外面绕过去）。与快捷栏 ApplyDockWindowFrame 同一个理由。
         NativeMethods.RemoveWindowBorder(this);
         ApplyAcrylic();
+        // 2026-11-28: 首帧也要过 D5 下限（ApplyAcrylic→SyncFillRect 会写回原始填充 alpha）。
+        ApplyStyleFillFloor();
         ApplyBackgroundImage();
         // ponytail: subscribe to day-cell ItemsControl's StatusChanged so the fixed text
         // colors auto-reapply whenever WPF finishes generating containers (first show, month
@@ -172,6 +180,13 @@ public partial class CalendarWidget : Window
         NativeMethods.UpdateRoundedCorners(this, _calendar.CornerRadius);
         ApplyLockState();
         if (!_calendar.IsVisible) ApplyHidden();
+        // 插件日历样式：等布局完成后按真实格子尺寸重画 overlay（与 DPI / 尺寸变化同一路径）。
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            ApplyCalendarStyle();
+            _widgetStyleChanged ??= () => Dispatcher.BeginInvoke(new Action(ApplyCalendarStyle));
+            AppearancePackService.Instance.CalendarStylesChanged += _widgetStyleChanged;
+        }), System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     void OnSizeChanged(object s, SizeChangedEventArgs e)
@@ -179,7 +194,10 @@ public partial class CalendarWidget : Window
         if (MainContent.Visibility != Visibility.Visible) return;
         _calendar.Width = Width; _calendar.Height = Height;
         NativeMethods.UpdateRoundedCorners(this, _calendar.CornerRadius);
+        ApplyCalendarStyle();
     }
+
+    Action? _widgetStyleChanged;
 
     // ── Acrylic / frosted glass ──
 
@@ -555,6 +573,238 @@ public partial class CalendarWidget : Window
             NativeMethods.SetRoundedCorners(this, r);
 
         ApplyQuickBar();
+        ApplyCalendarStyle();
+    }
+
+    // ══ 插件日历样式（payload.calendarStyles） ══
+    CalendarStyleSpec? _activeStyle;
+    CalendarStyleState? _styleState => TryFindResource("CalStyle") as CalendarStyleState;
+
+    /// <summary>按 <c>_calendar.CalendarStyle</c> 套用样式：内置（空 key）/ 插件样式 / 未知 key 回退内置。</summary>
+    void ApplyCalendarStyle()
+    {
+        var key = _calendar.CalendarStyle;
+        var entry = string.IsNullOrWhiteSpace(key)
+            ? null
+            : AppearancePackService.Instance.FindCalendarStyle(key);
+        _activeStyle = entry?.Spec;
+        var state = _styleState;
+        if (state == null) return;
+        var cellW = DayGrid != null && DayGrid.ActualWidth > 10 ? DayGrid.ActualWidth / 7.0 : 40.5;
+        var cellH = DayGrid != null && DayGrid.ActualHeight > 10 ? DayGrid.ActualHeight / 6.0 : 40.0;
+        if (_activeStyle == null) state.ResetToBuiltin();
+        else state.Apply(_activeStyle, cellW, cellH);
+        CalendarStyleVisual.ApplyNotesPanel(NotesPanel, _activeStyle);
+        ApplyCalendarStyleFonts(state);
+        ApplyShellTypography(state);
+        ApplyCalendarStyleCellChrome();
+        RebuildCalStyleOverlay();
+        // 2026-11-28: D5 下限必须在「_activeStyle 已确定 + 本次样式已套用」之后收尾，
+        // 否则会被 ApplyAcrylic→SyncFillRect 的原始填充覆盖（核验 P0：钳制曾是死代码）。
+        ApplyStyleFillFloor();
+    }
+
+    /// <summary>测试/核验用：当前渲染填充的实际 alpha（0..1），用于 D5 下限证据。</summary>
+    public double EffectiveFillAlpha => FillRect?.Fill is SolidColorBrush b ? b.Color.A / 255.0 : 0.0;
+
+    /// <summary>月份标题 / 周标题 / 备注按钮：样式激活时按样式，内置时恢复现状（14 SemiBold、10px 紫色 ＋）。</summary>
+    void ApplyShellTypography(CalendarStyleState state)
+    {
+        var active = _activeStyle != null;
+        var mono = new FontFamily("Cascadia Mono, Consolas, Microsoft YaHei UI");
+        if (MonthTitleText != null)
+        {
+            MonthTitleText.FontSize = active ? state.MonthFontSize : 14;
+            MonthTitleText.FontWeight = active ? state.MonthFontWeight : FontWeights.SemiBold;
+        }
+        foreach (var dow in new[] { Dow0, Dow1, Dow2, Dow3, Dow4, Dow5, Dow6 })
+        {
+            if (dow == null) continue;
+            dow.FontSize = active ? state.WeekdayFontSize : 10;
+            dow.Opacity = active ? Math.Clamp(state.WeekdayAlpha, 0, 1) : 1.0;
+            SetFontFamily(dow, active && state.WeekdayMono ? mono : null);
+        }
+        var accent = TryFindResource("Brush.Accent") as Brush;
+        var purple = new SolidColorBrush(Color.FromRgb(0x6C, 0x63, 0xFF));
+        purple.Freeze();
+        var glyph = active && accent != null ? accent : purple;
+        // 换 Window.Resources 里的画刷，③ 新生成的备注行也自动跟随（不用逐元素遍历）。
+        Resources["Cal.NoteCheckBrush"] = glyph;
+        var fillDefault = new SolidColorBrush(Color.FromArgb(0x30, 0x6C, 0x63, 0xFF));
+        var borderDefault = new SolidColorBrush(Color.FromArgb(0x80, 0x6C, 0x63, 0xFF));
+        fillDefault.Freeze();
+        borderDefault.Freeze();
+        Resources["Cal.NoteCheckFill"] = active
+            ? new SolidColorBrush(Color.FromArgb(0x33, 0x4C, 0xC9, 0xF0))
+            : fillDefault;
+        Resources["Cal.NoteCheckBorder"] = active
+            ? new SolidColorBrush(Color.FromArgb(0xB3, 0x4C, 0xC9, 0xF0))
+            : borderDefault;
+        if (AddNoteBtn != null) AddNoteBtn.Foreground = glyph;
+        ApplyNoteGlyphColor(MainContent, glyph);
+    }
+
+    static void ApplyNoteGlyphColor(DependencyObject root, Brush brush)
+    {
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is System.Windows.Controls.TextBlock tb && tb.Text == "\u2713")
+                tb.Foreground = brush;
+            ApplyNoteGlyphColor(child, brush);
+        }
+    }
+
+    /// <summary>等宽族：样式要求时套到日期/周标题/备注，返回内置时清回继承（与改动前一致）。</summary>
+    void ApplyCalendarStyleFonts(CalendarStyleState state)
+    {
+        var mono = new FontFamily("Cascadia Mono, Consolas, Microsoft YaHei UI");
+        FontFamily? dateFam = state.DateMono ? mono : null;
+        FontFamily? noteFam = state.NoteMono ? mono : null;
+        foreach (var ic in EnumerateItemsControls(MainContent))
+        {
+            if (ic.ItemsSource == null) continue;
+            foreach (var tb in EnumerateTextBlocks(ic))
+            {
+                if (tb.FontSize > 11 && tb.FontSize < 13) SetFontFamily(tb, dateFam);
+                else if (tb.FontSize > 9 && tb.FontSize <= 11) SetFontFamily(tb, noteFam);
+            }
+        }
+        if (MonthTitleText != null) SetFontFamily(MonthTitleText, null);
+        foreach (var dow in new[] { Dow0, Dow1, Dow2, Dow3, Dow4, Dow5, Dow6 })
+            if (dow != null) SetFontFamily(dow, state.WeekdayMono ? mono : null);
+    }
+
+    static void SetFontFamily(System.Windows.Controls.TextBlock? tb, FontFamily? family)
+    {
+        if (tb == null) return;
+        if (family == null) tb.ClearValue(System.Windows.Controls.TextBlock.FontFamilyProperty);
+        else tb.FontFamily = family;
+    }
+
+    static IEnumerable<System.Windows.Controls.TextBlock> EnumerateTextBlocks(DependencyObject root)
+    {
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is System.Windows.Controls.TextBlock tb) yield return tb;
+            foreach (var inner in EnumerateTextBlocks(child)) yield return inner;
+        }
+    }
+
+    /// <summary>样式激活时隐藏内置的今日填充块 / 选中框 / 备注圆点（改由 overlay 画）。</summary>
+    void ApplyCalendarStyleCellChrome()
+    {
+        var active = _activeStyle != null;
+        foreach (var ic in EnumerateItemsControls(MainContent))
+        {
+            if (ic.ItemsSource == null) continue;
+            for (var k = 0; k < ic.Items.Count; k++)
+            {
+                if (ic.ItemContainerGenerator.ContainerFromIndex(k) is not DependencyObject container)
+                    continue;
+                HideBuiltinMarkers(container, active);
+            }
+        }
+    }
+
+    void HideBuiltinMarkers(DependencyObject root, bool hide)
+    {
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is FrameworkElement fe)
+            {
+                var target = hide && (
+                    fe.Name == "TodayCircle" || fe.Name == "SelectionBorder"
+                    || (fe is System.Windows.Shapes.Ellipse && fe.Name.Length == 0));
+                if (target) fe.Visibility = Visibility.Collapsed;
+                else if (!hide && (fe.Name == "TodayCircle" || fe.Name == "SelectionBorder"
+                                   || fe is System.Windows.Shapes.Ellipse))
+                    fe.ClearValue(UIElement.VisibilityProperty);
+            }
+            HideBuiltinMarkers(child, hide);
+        }
+    }
+
+    /// <summary>重建结构 overlay：位置全部从命名元素的实时transform 取，不参与布局。</summary>
+    void RebuildCalStyleOverlay()
+    {
+        if (CalStyleOverlay == null || DayGrid == null) return;
+        CalStyleOverlay.Children.Clear();
+        if (_activeStyle == null || DayGrid.ActualWidth < 10) return;
+        if (DayGrid.TransformToVisual(CalStyleOverlay) is not { } toCanvas) return;
+        var gridPos = toCanvas.Transform(new Point(0, 0));
+        var headerPos = HeaderRow != null
+            ? HeaderRow.TransformToVisual(CalStyleOverlay).Transform(new Point(0, 0))
+            : gridPos;
+        var breathPos = BreathRow != null
+            ? BreathRow.TransformToVisual(CalStyleOverlay).Transform(new Point(0, 0))
+            : gridPos;
+        var cells = _vm?.Cells;
+        if (cells == null || cells.Count == 0) return;
+
+        var year = _vm!.DisplayYear;
+        var month = _vm.DisplayMonth;
+        var monthDays = DateTime.DaysInMonth(year, month);
+        var today = DateTime.Today;
+        var todayInMonth = today.Year == year && today.Month == month;
+        var isCurrentMonth = todayInMonth;
+        var notesPerDay = new int[monthDays];
+        var notePriorityByIndex = new int[cells.Count];
+        var todayRow = -1;
+        var todayCol = -1;
+        var selRow = -1;
+        var selCol = -1;
+        for (var i = 0; i < cells.Count; i++)
+        {
+            var cell = cells[i];
+            if (cell.IsToday) { todayRow = i / 7; todayCol = i % 7; }
+            if (cell.IsSelected) { selRow = i / 7; selCol = i % 7; }
+            if (cell.HasNotes) notePriorityByIndex[i] = Math.Max(1, cell.NotePriority);
+            if (!cell.InMonth || !cell.HasNotes) continue;
+            if (int.TryParse(cell.DateKey.Length >= 2 ? cell.DateKey[^2..] : "", out var day)
+                && day >= 1 && day <= monthDays)
+                notesPerDay[day - 1] = Math.Max(1, cell.NotePriority);
+        }
+        var progressDay = isCurrentMonth ? today.Day : 0;
+        CalendarStyleVisual.BuildOverlay(CalStyleOverlay, _activeStyle, ActualWidth,
+            gridPos.X, gridPos.Y, DayGrid.ActualWidth, DayGrid.ActualHeight,
+            breathPos.Y, BreathRow?.ActualHeight > 0 ? BreathRow.ActualHeight : 17,
+            headerPos.Y, HeaderRow?.ActualHeight > 0 ? HeaderRow.ActualHeight : 24,
+            monthDays, todayInMonth ? today.Day : 0, todayInMonth, notesPerDay,
+            progressDay, monthDays, todayRow, todayCol, selRow, selCol,
+            notePriorityByIndex);
+    }
+
+    /// <summary>插件样式的可读性下限（D5）：样式激活 + 液态玻璃开启时，把**渲染用**填充 alpha
+    /// 钳到 style.contrast.minFillAlpha 以上；不写回用户配置，切回内置立刻恢复。</summary>
+    void ApplyStyleFillFloor()
+    {
+        if (_activeStyle?.Contrast == null || FillRect == null) return;
+        if (!_calendar.EnableLiquidGlass) return;
+        if (FillRect.Fill is not SolidColorBrush brush) return;
+        var floor = (byte)Math.Clamp(Math.Round(Math.Clamp(
+            _activeStyle.Contrast.MinFillAlpha, 0.5, 1.0) * 255), 0, 255);
+        if (brush.Color.A >= floor) return;
+        var clamped = new SolidColorBrush(Color.FromArgb(floor, brush.Color.R, brush.Color.G, brush.Color.B));
+        clamped.Freeze();
+        FillRect.Fill = clamped;
+    }
+
+    /// <summary>交互路径（选日 / 翻月 / 备注增删勾选）后刷新结构 overlay：
+    /// 先按当前布局画一次，再在 Loaded 优先级补一次，确保容器已 realize、标记跟手。</summary>
+    void RefreshStyleOverlaySoon()
+    {
+        if (_activeStyle == null) return;
+        RebuildCalStyleOverlay();
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (_activeStyle != null) RebuildCalStyleOverlay();
+        }), System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     // ponytail 2026-08-25: 磁贴模式 + 按钮透明度 (日历设置 spec). Zone-style:
@@ -602,15 +852,25 @@ public partial class CalendarWidget : Window
             _hover.SetEnabled(_calendar.EnableRestoreButton);
     }
 
+    /// <summary>刷新右键「周一开头 / 周日开头」菜单项。按「点击后会切到哪种状态」命名
+    /// （StartOnMonday=true 时再点就会变周日开头 → 标签显示「周日开头」），与本仓库其它
+    /// 切换项一致：ClockWidget 的 隐藏秒/显示秒、12/24 小时制，各组件 锁定/解锁。
+    /// ponytail 2026-12-05: 本项此前按「当前状态」命名，是唯一的例外，导致用户看到
+    /// 的标签与点击效果正好相反（用户反馈「周一开头/周日开头显示反了」）。</summary>
+    void RefreshStartOnMondayHeader()
+    {
+        CtxStartOnMonday.Header = _calendar.StartOnMonday
+            ? _loc["Calendar.EndOnSunday"]
+            : _loc["Calendar.StartOnMonday"];
+    }
+
     void ApplyLoc()
     {
         AddNoteBtn.ToolTip = _loc["Calendar.AddNote"];
         NotesDateLabel.Text = _loc["Common.Notes"];
         // ponytail 2026-08-27: 切语言时刷新右键菜单 — XAML 静态绑定只读一次 i18n,
         // 菜单项 Header 必须手动同步,否则切语言后保留旧键值。
-        CtxStartOnMonday.Header = _calendar.StartOnMonday
-            ? _loc["Calendar.StartOnMonday"]
-            : _loc["Calendar.EndOnSunday"];
+        RefreshStartOnMondayHeader();
         CtxSettings.Header = _loc["Calendar.Settings"];
         CtxMinimize.Header = _loc["Calendar.Minimize"];
         // ponytail 2026-08-27: 切语言时同步刷新 CtxLock。
@@ -659,15 +919,14 @@ public partial class CalendarWidget : Window
     }
 
     // ponytail 2026-08-27: 右键点击切换"周一开头"。RebuildCells 已支持 StartOnMonday。
+    // ponytail 2026-12-05: 菜单标签按「点击后切到哪种状态」刷新（见 RefreshStartOnMondayHeader）。
     void StartOnMonday_Click(object s, RoutedEventArgs e)
     {
         _calendar.StartOnMonday = !_calendar.StartOnMonday;
         _vm.RebuildCells();
-        if (s is MenuItem mi)
-            mi.Header = _calendar.StartOnMonday
-                ? _loc["Calendar.StartOnMonday"]
-                : _loc["Calendar.EndOnSunday"];
+        RefreshStartOnMondayHeader();
         _widgetService.UpdateCalendar(_calendar);
+        RefreshStyleOverlaySoon();
     }
 
     // ponytail 2026-08-27: 设置 — 与分区齿轮入口同款 PropertyWindowService 调用。
@@ -676,16 +935,18 @@ public partial class CalendarWidget : Window
         PropertyWindowService.OpenOrFocus(_calendar, this);
     }
 
-    // ponytail 2026-08-27: 最小化 = 最小化到任务栏。
-    void Minimize_Click(object s, RoutedEventArgs e)
-    {
-        WindowState = WindowState.Minimized;
-    }
+    // ponytail 2026-12-05: 右键「最小化」不能再走 WindowState.Minimized —— 这些透明
+    // 无边框、无任务栏按钮的桌面窗口一旦被最小化，会缩到桌面左下角且很难恢复
+    // （用户反馈的现象）。改走与标题栏隐藏完全同一条路径 HideCalendar()：由
+    // EnableRestoreButton 决定是折叠成 36×36 恢复按钮还是彻底隐藏。语义与分区右键
+    //「最小化」的 HideZone_Click → HideZone() 一致。
+    void Minimize_Click(object s, RoutedEventArgs e) => HideCalendar();
 
     void RebuildDisplay()
     {
         _vm.RebuildCells();
         MonthTitleText.Text = _loc.Get("Calendar.MonthYear", _vm.DisplayYear, _vm.DisplayMonth);
+        RefreshStyleOverlaySoon();
     }
 
     void Window_Drag(object s, MouseButtonEventArgs e)
@@ -743,6 +1004,7 @@ public partial class CalendarWidget : Window
             }
             _vm.SelectDate(dateKey);
             NotesDateLabel.Text = (_loc["Common.Notes"] + " - ") + dateKey;
+            RefreshStyleOverlaySoon();
         }
         e.Handled = true;
     }
@@ -1032,6 +1294,7 @@ public partial class CalendarWidget : Window
             _vm.ToggleNoteComplete(nvm);
             _vm.RebuildCells(); // Recalculate dot indicators
             _widgetService.UpdateCalendar(_calendar);
+            RefreshStyleOverlaySoon();
         }
     }
 
@@ -1042,6 +1305,7 @@ public partial class CalendarWidget : Window
             _vm.DeleteNote(nvm);
             _vm.RebuildCells();
             _widgetService.UpdateCalendar(_calendar);
+            RefreshStyleOverlaySoon();
         }
     }
 

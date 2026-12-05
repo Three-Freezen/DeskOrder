@@ -10,9 +10,6 @@ namespace DesktopZones.Views.Components;
 public partial class SidebarNav : UserControl
 {
     public event EventHandler<string>? SectionChanged;
-    public event EventHandler? ShowAllClicked;
-    public event EventHandler? MinimizeAllClicked;
-    public event EventHandler? HideAllClicked;
 
     private string _activeSection = "zones";
     private Button? _activeButton;
@@ -141,10 +138,6 @@ public partial class SidebarNav : UserControl
         if (sender is Button btn && _sectionKeys.TryGetValue(btn, out var section))
             SectionChanged?.Invoke(this, section);
     }
-
-    private void ShowAll_Click(object sender, RoutedEventArgs e) => ShowAllClicked?.Invoke(this, EventArgs.Empty);
-    private void MinimizeAll_Click(object sender, RoutedEventArgs e) => MinimizeAllClicked?.Invoke(this, EventArgs.Empty);
-    private void HideAll_Click(object sender, RoutedEventArgs e) => HideAllClicked?.Invoke(this, EventArgs.Empty);
 
     /// <summary>分区坞入口只在已安装并启用 zonebar 插件时出现。</summary>
     public void SetZoneBaysEntry(bool visible)

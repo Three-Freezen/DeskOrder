@@ -35,6 +35,12 @@ public partial class MediaPlayerWidget : Window
     private SnapResize? _snapResize;
     private Action<string>? _langChanged;
 
+    // ponytail 2026-12-05: 上一次真正画到界面上的锁定状态。WidgetService.SetLocked 是
+    // 先改模型再抛 LockChanged，事件到达时 _player.IsLocked 必然已等于目标值，所以
+    // OnServiceLockChanged 不能拿模型当「是否已生效」的守卫（否则永远早退，🔒/🔓 图标、
+    // 右键锁定文案、缩放手柄都不刷新）。改与这个字段比较，其值由 ApplyLockState 末尾登记。
+    private bool _lockVisualApplied;
+
     private readonly DispatcherTimer _saveDebounce = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private bool _savePending;
 
@@ -1180,7 +1186,12 @@ public partial class MediaPlayerWidget : Window
     void HideBtn_Click(object s, RoutedEventArgs e) => HidePlayer();
     void HideBtn_MouseDown(object s, MouseButtonEventArgs e) => e.Handled = true;
 
-    void Minimize_Click(object s, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    // ponytail 2026-12-05: 右键「最小化」不能再走 WindowState.Minimized —— 这些透明
+    // 无边框、无任务栏按钮的桌面窗口一旦被最小化，会缩到桌面左下角且很难恢复
+    // （用户反馈的现象）。改走与标题栏隐藏完全同一条路径 HidePlayer()：由
+    // EnableRestoreButton 决定是折叠成恢复按钮还是彻底隐藏。语义与分区右键
+    //「最小化」的 HideZone_Click → HideZone() 一致。
+    void Minimize_Click(object s, RoutedEventArgs e) => HidePlayer();
 
     void LockBtn_Click(object s, RoutedEventArgs e)
     {
@@ -1194,7 +1205,10 @@ public partial class MediaPlayerWidget : Window
     void OnServiceLockChanged(string id, bool locked)
     {
         if (id != _player.Id.ToString()) return;
-        if (_player.IsLocked == locked) return;
+        // ponytail 2026-12-05: 不能比 _player.IsLocked —— WidgetService.SetLocked 先改模型
+        // 再抛 LockChanged，此处模型必然已同步，比模型会永远早退、界面停在旧状态。
+        // 与「上一次真正画上去的状态」比较，才能让属性面板（或任何外部来源）的锁定即时生效。
+        if (_lockVisualApplied == locked) return;
         _player.IsLocked = locked;
         ApplyLockState();
     }
@@ -1207,6 +1221,8 @@ public partial class MediaPlayerWidget : Window
         var gripVis = _player.IsLocked ? Visibility.Collapsed : Visibility.Visible;
         foreach (var grip in FindResizeGrips(this)) grip.Visibility = gripVis;
         if (_player.IsLocked && IsVisible) NativeMethods.PinBelowProgman(this);
+        // ponytail 2026-12-05: 登记「已画到界面上的状态」，供 OnServiceLockChanged 判重。
+        _lockVisualApplied = _player.IsLocked;
     }
 
     void Settings_Click(object s, RoutedEventArgs e) => PropertyWindowService.OpenOrFocus(_player, this);

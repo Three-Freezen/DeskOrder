@@ -27,6 +27,11 @@ public class AppConfig
     // ── 分区图片预览：导入的图片文件显示内容缩略图而非默认图标 ──
     public bool ImagePreviewEnabled { get; set; } = true;
 
+    // ── 桌面右键菜单：把 DeskOrder 注册进桌面空白处右键菜单（HKCU，无需管理员） ──
+    /// <summary>是否在桌面空白处右键菜单里显示 DeskOrder 入口；默认开。
+    /// 关闭后由 <c>DesktopContextMenuService</c> 立即删除整棵注册表树，无需重启。</summary>
+    public bool DesktopContextMenuEnabled { get; set; } = true;
+
     // ── 次级分区浮层（设置 → 次级分区） ──
     /// <summary>次级分区展开的默认方位:"TopLeft" / "BottomLeft" / "TopRight" / "BottomRight",
     /// 默认左下。首选方位放不下时先左右翻、再上下翻、最后斜对角,间距不变

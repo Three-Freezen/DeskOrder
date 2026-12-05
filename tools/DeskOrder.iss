@@ -49,6 +49,13 @@ Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\DeskOrder.exe"; \
     Tasks: desktopicon
 
+[UninstallRun]
+; ponytail 2026-12-05: 桌面右键菜单键由应用自己写/删（HKCU\Software\Classes\DesktopBackground\
+; Shell\DeskOrder，用户级、无需管理员）。正常关闭开关会删，但「卸载时应用没再启动过」的
+; 情况没人清，这里兜底删一次；reg delete 的键不存在时 /f 也只是返回错误码，不影响卸载。
+Filename: "{sys}\reg.exe"; Parameters: "delete ""HKCU\Software\Classes\DesktopBackground\Shell\DeskOrder"" /f"; \
+    Flags: runhidden; RunOnceId: "CleanDesktopContextMenu"
+
 [Run]
 ; 正常安装：向导最后的“立即运行”勾选项（静默升级时跳过）
 Filename: "{app}\DeskOrder.exe"; Description: "{cm:LaunchProgram,{#MyAppName}}"; \

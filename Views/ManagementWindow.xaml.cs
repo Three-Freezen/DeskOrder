@@ -143,12 +143,6 @@ public partial class ManagementWindow : Window
 
         // Wire SideNav events (after InitializeComponent so x:Name'd control exists)
         SideNav.SectionChanged += SideNav_SectionChanged;
-        SideNav.ShowAllClicked += (_, _) => ShowAll();
-        SideNav.MinimizeAllClicked += (_, _) => HideAll();
-        SideNav.HideAllClicked += (_, _) =>
-        {
-            if (ConfirmHideAll()) FullHideAll();
-        };
 
         Services.PluginService.Instance.PluginsChanged += RefreshZoneBayEntry;
         Services.ZoneBayService.Instance.BarsChanged += RefreshZoneBayEntry;

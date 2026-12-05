@@ -18,11 +18,13 @@ public sealed class AppearancePackValidation
     public List<AppearancePresetImport> Presets { get; } = new();
     public List<AppearanceFaceImport> Faces { get; } = new();
     public List<AppearanceVisualizerImport> Visualizers { get; } = new();
+    public List<AppearanceCalendarStyleImport> CalendarStyles { get; } = new();
 
     public int MaterialCount => Materials.Count;
     public int PresetCount => Presets.Count;
     public int FaceCount => Faces.Count;
     public int VisualizerCount => Visualizers.Count;
+    public int CalendarStyleCount => CalendarStyles.Count;
     public bool Ok => Errors.Count == 0;
 }
 
@@ -56,6 +58,53 @@ public sealed class AppearanceVisualizerImport
     public string? PreviewPath { get; init; }
 }
 
+/// <summary>A validated calendar style declaration (plugin name is filled on Refresh).</summary>
+public sealed class AppearanceCalendarStyleImport
+{
+    public required string Key { get; init; }
+    public required string StyleId { get; init; }
+    public required LocalizedText Name { get; init; }
+    public required string Path { get; init; }
+    public required CalendarStyleSpec Spec { get; init; }
+    public string? PreviewPath { get; init; }
+}
+
+/// <summary>A registered plugin calendar style (dropdown + calendar window share it).</summary>
+public sealed class CalendarStylePackEntry
+{
+    public required string Key { get; init; }
+    public required string PluginId { get; init; }
+    public required string PluginName { get; init; }
+    public required string StyleId { get; init; }
+    public required string DisplayName { get; init; }
+    public required string SpecPath { get; init; }
+    public required CalendarStyleSpec Spec { get; init; }
+    public string? PreviewPath { get; init; }
+    public DateTime Stamp { get; init; }
+
+    /// <summary>Dropdown label: "style · plugin".</summary>
+    public string DropdownLabel => string.IsNullOrWhiteSpace(PluginName)
+        ? DisplayName : $"{DisplayName} · {PluginName}";
+}
+
+/// <summary>已注册的插件面盘（下拉框/时钟窗口共用）。</summary>
+public sealed class ClockFacePackEntry
+{
+    public required string Key { get; init; }
+    public required string PluginId { get; init; }
+    public required string PluginName { get; init; }
+    public required string FaceId { get; init; }
+    public required string DisplayName { get; init; }
+    public required string SpecPath { get; init; }
+    public required ClockFaceSpec Spec { get; init; }
+    public string? PreviewPath { get; init; }
+    public DateTime Stamp { get; init; }
+
+    /// <summary>下拉框显示“面盘名 · 插件名”。</summary>
+    public string DropdownLabel => string.IsNullOrWhiteSpace(PluginName)
+        ? DisplayName : $"{DisplayName} · {PluginName}";
+}
+
 /// <summary>已注册的像素律动样式（属性面板下拉 / 播放器渲染共用）。</summary>
 public sealed class PixelVisualizerPackEntry
 {
@@ -70,23 +119,6 @@ public sealed class PixelVisualizerPackEntry
     public DateTime Stamp { get; init; }
 
     /// <summary>下拉框显示「样式名 · 插件名」。</summary>
-    public string DropdownLabel => string.IsNullOrWhiteSpace(PluginName)
-        ? DisplayName : $"{DisplayName} · {PluginName}";
-}
-
-/// <summary>已注册的插件面盘（下拉框/时钟窗口共用）。</summary>
-public sealed class ClockFacePackEntry
-{    public required string Key { get; init; }
-    public required string PluginId { get; init; }
-    public required string PluginName { get; init; }
-    public required string FaceId { get; init; }
-    public required string DisplayName { get; init; }
-    public required string SpecPath { get; init; }
-    public required ClockFaceSpec Spec { get; init; }
-    public string? PreviewPath { get; init; }
-    public DateTime Stamp { get; init; }
-
-    /// <summary>下拉框显示“面盘名 · 插件名”。</summary>
     public string DropdownLabel => string.IsNullOrWhiteSpace(PluginName)
         ? DisplayName : $"{DisplayName} · {PluginName}";
 }
@@ -108,6 +140,7 @@ public sealed class AppearancePackService
     public const int MaxPresets = 32;
     public const int MaxFaces = 16;
     public const int MaxVisualizers = 8;
+    public const int MaxCalendarStyles = 8;
     public const long MaxFileBytes = 2 * 1024 * 1024;
     const int MaxReportedErrors = 20;
 
@@ -124,6 +157,8 @@ public sealed class AppearancePackService
     readonly Dictionary<string, ClockFacePackEntry> _faces =
         new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, PixelVisualizerPackEntry> _visualizers =
+        new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, CalendarStylePackEntry> _calendarStyles =
         new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, (int Materials, int Presets, int Faces)> _summaries =
         new(StringComparer.OrdinalIgnoreCase);
@@ -148,6 +183,13 @@ public sealed class AppearancePackService
     /// <summary>律动样式目录变化（安装/停用/卸载）。播放器下拉框与已显示的播放器按它刷新。</summary>
     public event Action? VisualizersChanged;
 
+    /// <summary>已注册的插件日历样式（key = <c>pack:&lt;pluginId&gt;:&lt;styleId&gt;</c>）。</summary>
+    public IReadOnlyList<CalendarStylePackEntry> CalendarStyles =>
+        _calendarStyles.Values.OrderBy(s => s.Key, StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <summary>日历样式目录变化（安装/停用/卸载）。日历下拉框与已显示的日历窗口按它刷新。</summary>
+    public event Action? CalendarStylesChanged;
+
     /// <summary>包 id →（材质数，预设数，面盘数），用于已安装列表/详情。</summary>
     public (int Materials, int Presets, int Faces)? GetSummary(string pluginId)
         => _summaries.TryGetValue(pluginId, out var summary) ? summary : null;
@@ -168,6 +210,17 @@ public sealed class AppearancePackService
         return _visualizers.TryGetValue(key, out var entry) ? entry : null;
     }
 
+    public CalendarStylePackEntry? FindCalendarStyle(string? key)
+    {
+        if (string.IsNullOrWhiteSpace(key)) return null;
+        return _calendarStyles.TryGetValue(key, out var style) ? style : null;
+    }
+
+    /// <summary>某个包的日历样式数量（详情页展示用；不改 GetSummary 的元组签名）。</summary>
+    public int GetCalendarStyleCount(string pluginId)
+        => _calendarStyles.Values.Count(s => string.Equals(s.PluginId, pluginId,
+            StringComparison.OrdinalIgnoreCase));
+
     /// <summary>包 id → 加载错误。</summary>
     public IReadOnlyDictionary<string, string> Errors => _errors;
 
@@ -186,6 +239,7 @@ public sealed class AppearancePackService
         var nextFaces = new Dictionary<string, ClockFacePackEntry>(StringComparer.OrdinalIgnoreCase);
         var nextVisualizers = new Dictionary<string, PixelVisualizerPackEntry>(StringComparer.OrdinalIgnoreCase);
         var visualizerCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var nextStyles = new Dictionary<string, CalendarStylePackEntry>(StringComparer.OrdinalIgnoreCase);
         var summaries = new Dictionary<string, (int, int, int)>(StringComparer.OrdinalIgnoreCase);
         var errors = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
@@ -226,6 +280,26 @@ public sealed class AppearancePackService
                 foreach (var recipe in validation.Materials) next[recipe.Key] = recipe;
                 var pluginName = manifest.Name?.Get(LocalizationService.Instance.CurrentLanguage);
                 if (string.IsNullOrWhiteSpace(pluginName)) pluginName = manifest.Id;
+                foreach (var style in validation.CalendarStyles)
+                {
+                    var styleDisplay = style.Name.Get(LocalizationService.Instance.CurrentLanguage);
+                    if (string.IsNullOrWhiteSpace(styleDisplay)) styleDisplay = style.StyleId;
+                    DateTime styleStamp;
+                    try { styleStamp = File.GetLastWriteTimeUtc(style.Path); }
+                    catch { styleStamp = default; }
+                    nextStyles[style.Key] = new CalendarStylePackEntry
+                    {
+                        Key = style.Key,
+                        PluginId = record.Id,
+                        PluginName = pluginName!,
+                        StyleId = style.StyleId,
+                        DisplayName = styleDisplay,
+                        SpecPath = style.Path,
+                        Spec = style.Spec,
+                        PreviewPath = style.PreviewPath,
+                        Stamp = styleStamp,
+                    };
+                }
                 foreach (var face in validation.Faces)
                 {
                     var display = face.Name.Get(LocalizationService.Instance.CurrentLanguage);
@@ -274,14 +348,18 @@ public sealed class AppearancePackService
 
         var facesChanged = !SameFaces(_faces, nextFaces);
         var visualizersChanged = !SameVisualizers(_visualizers, nextVisualizers);
+        var stylesChanged = !SameCalendarStyles(_calendarStyles, nextStyles);
         var changed = !SameRecipes(_materials, next) || !SameSummaries(_summaries, summaries)
-                      || facesChanged || visualizersChanged || !SameErrors(_errors, errors);
+                      || facesChanged || visualizersChanged || stylesChanged
+                      || !SameErrors(_errors, errors);
         _materials.Clear();
         foreach (var pair in next) _materials[pair.Key] = pair.Value;
         _faces.Clear();
         foreach (var pair in nextFaces) _faces[pair.Key] = pair.Value;
         _visualizers.Clear();
         foreach (var pair in nextVisualizers) _visualizers[pair.Key] = pair.Value;
+        _calendarStyles.Clear();
+        foreach (var pair in nextStyles) _calendarStyles[pair.Key] = pair.Value;
         _summaries.Clear();
         foreach (var pair in summaries) _summaries[pair.Key] = pair.Value;
         _visualizerCounts.Clear();
@@ -290,11 +368,19 @@ public sealed class AppearancePackService
         foreach (var pair in errors) _errors[pair.Key] = pair.Value;
         if (facesChanged) FacesChanged?.Invoke();
         if (visualizersChanged) VisualizersChanged?.Invoke();
-        if (nextFaces.Count > 0 || nextVisualizers.Count > 0 || errors.Count > 0)
-            DzTrace.Always($"[PixelVisualizer] refresh enabled={pluginsEnabled} " +
-                           $"faces={nextFaces.Count} visualizers={nextVisualizers.Count} errors={errors.Count}");
+        if (stylesChanged) CalendarStylesChanged?.Invoke();
+        if (nextFaces.Count > 0 || nextVisualizers.Count > 0 || nextStyles.Count > 0 || errors.Count > 0)
+            DzTrace.Always($"[Appearance] refresh enabled={pluginsEnabled} " +
+                           $"faces={nextFaces.Count} visualizers={nextVisualizers.Count} " +
+                           $"calendarStyles={nextStyles.Count} errors={errors.Count}");
         return changed;
     }
+
+    static bool SameCalendarStyles(Dictionary<string, CalendarStylePackEntry> a,
+        Dictionary<string, CalendarStylePackEntry> b)
+        => a.Count == b.Count && a.All(p => b.TryGetValue(p.Key, out var v)
+            && v.SpecPath == p.Value.SpecPath && v.DisplayName == p.Value.DisplayName
+            && v.Stamp == p.Value.Stamp);
 
     static bool SameRecipes(Dictionary<string, AcrylicHelper.GlassMaterialRecipe> a,
         Dictionary<string, AcrylicHelper.GlassMaterialRecipe> b)
@@ -404,6 +490,71 @@ public sealed class AppearancePackService
             });
         }
 
+        foreach (var style in manifest.Payload?.CalendarStyles
+                     ?? new List<PluginCalendarStyleDeclaration>())
+        {
+            if (result.Errors.Count >= MaxReportedErrors) break;
+            if (style == null)
+            {
+                result.Errors.Add("calendarStyles[] entry must not be null");
+                continue;
+            }
+            if (result.CalendarStyles.Count >= MaxCalendarStyles)
+            {
+                result.Errors.Add($"too many calendar styles (max {MaxCalendarStyles})");
+                break;
+            }
+            if (!CalendarStyleSpecValidator.IsValidStyleId(style.Id))
+            {
+                result.Errors.Add($"calendarStyle id is invalid: '{style.Id}'");
+                continue;
+            }
+            if (style.Name == null || !style.Name.HasAny)
+            {
+                result.Errors.Add($"calendarStyle '{style.Id}': name.zh/en is required");
+                continue;
+            }
+            if (!PluginPaths.IsSafeRelativePath(style.File))
+            {
+                result.Errors.Add($"calendarStyle '{style.Id}': file is unsafe");
+                continue;
+            }
+            if (!TryResolveFile(packageDir, style.File, out var styleFull, out var styleError))
+            {
+                result.Errors.Add($"calendarStyle '{style.Id}': {styleError}");
+                continue;
+            }
+            if (!CalendarStyleSpecValidator.TryLoad(styleFull, out var spec, out styleError) || spec == null)
+            {
+                result.Errors.Add($"calendarStyle '{style.Id}': {styleError}");
+                continue;
+            }
+            string? previewPath = null;
+            if (!string.IsNullOrWhiteSpace(style.Preview))
+            {
+                if (!PluginPaths.IsSafeRelativePath(style.Preview))
+                {
+                    result.Errors.Add($"calendarStyle '{style.Id}': preview is unsafe");
+                    continue;
+                }
+                if (!TryResolveFile(packageDir, style.Preview, out var stylePreview, out _))
+                {
+                    result.Errors.Add($"calendarStyle '{style.Id}': preview is missing");
+                    continue;
+                }
+                previewPath = stylePreview;
+            }
+            result.CalendarStyles.Add(new AppearanceCalendarStyleImport
+            {
+                Key = $"pack:{manifest.Id}:{style.Id}",
+                StyleId = style.Id,
+                Name = style.Name,
+                Path = styleFull,
+                Spec = spec,
+                PreviewPath = previewPath,
+            });
+        }
+
         foreach (var face in manifest.Payload?.Faces ?? new List<PluginFaceDeclaration>())
         {
             if (result.Errors.Count >= MaxReportedErrors) break;
@@ -498,17 +649,18 @@ public sealed class AppearancePackService
                 result.Errors.Add($"visualizer '{visualizer.Id}': file is unsafe");
                 continue;
             }
-            if (!TryResolveFile(packageDir, visualizer.File, out var full, out var error))
+            if (!TryResolveFile(packageDir, visualizer.File, out var visualizerFull, out var visualizerError))
             {
-                result.Errors.Add($"visualizer '{visualizer.Id}': {error}");
+                result.Errors.Add($"visualizer '{visualizer.Id}': {visualizerError}");
                 continue;
             }
-            if (!PixelVisualizerSpecValidator.TryLoad(full, out var spec, out error) || spec == null)
+            if (!PixelVisualizerSpecValidator.TryLoad(visualizerFull, out var visualizerSpec, out visualizerError)
+                || visualizerSpec == null)
             {
-                result.Errors.Add($"visualizer '{visualizer.Id}': {error}");
+                result.Errors.Add($"visualizer '{visualizer.Id}': {visualizerError}");
                 continue;
             }
-            string? preview = null;
+            string? visualizerPreview = null;
             if (!string.IsNullOrWhiteSpace(visualizer.Preview))
             {
                 if (!PluginPaths.IsSafeRelativePath(visualizer.Preview))
@@ -516,29 +668,29 @@ public sealed class AppearancePackService
                     result.Errors.Add($"visualizer '{visualizer.Id}': preview is unsafe");
                     continue;
                 }
-                if (TryResolveFile(packageDir, visualizer.Preview!, out var previewFull, out _))
-                    preview = previewFull;
+                if (TryResolveFile(packageDir, visualizer.Preview!, out var visualizerPreviewFull, out _))
+                    visualizerPreview = visualizerPreviewFull;
             }
-            var key = VisualizerKey(manifest.Id, visualizer.Id);
-            if (result.Visualizers.Any(v => string.Equals(v.Key, key, StringComparison.OrdinalIgnoreCase)))
+            var visualizerKey = VisualizerKey(manifest.Id, visualizer.Id);
+            if (result.Visualizers.Any(v => string.Equals(v.Key, visualizerKey, StringComparison.OrdinalIgnoreCase)))
             {
                 result.Errors.Add($"visualizer id is duplicated: {visualizer.Id}");
                 continue;
             }
             result.Visualizers.Add(new AppearanceVisualizerImport
             {
-                Key = key,
+                Key = visualizerKey,
                 VisualizerId = visualizer.Id,
                 Name = visualizer.Name,
-                Path = full,
-                Spec = spec,
-                PreviewPath = preview,
+                Path = visualizerFull,
+                Spec = visualizerSpec,
+                PreviewPath = visualizerPreview,
             });
         }
 
-        if (result.Ok && result.MaterialCount == 0 && result.PresetCount == 0
-            && result.FaceCount == 0 && result.VisualizerCount == 0)
-            result.Errors.Add("payload contains no materials, presets, faces or visualizers");
+        if (result.Ok && result.MaterialCount == 0 && result.PresetCount == 0 && result.FaceCount == 0
+            && result.VisualizerCount == 0 && result.CalendarStyleCount == 0)
+            result.Errors.Add("payload contains no materials, presets, faces, visualizers or calendar styles");
         return result;
     }
 

@@ -247,6 +247,15 @@ public sealed class PluginVisualizerDeclaration
     public string? Preview { get; set; }
 }
 
+/// <summary>Calendar style declared by an appearance pack (styles/*.json, data only).</summary>
+public sealed class PluginCalendarStyleDeclaration
+{
+    public string Id { get; set; } = "";
+    public LocalizedText Name { get; set; } = new();
+    public string File { get; set; } = "";
+    public string? Preview { get; set; }
+}
+
 public sealed class PluginPayload
 {
     public List<string>? Materials { get; set; }
@@ -257,6 +266,9 @@ public sealed class PluginPayload
 
     /// <summary>外观包的像素律动样式（<c>visualizers/*.json</c>）。</summary>
     public List<PluginVisualizerDeclaration>? Visualizers { get; set; }
+
+    /// <summary>Calendar styles declared by this appearance pack (styles/*.json).</summary>
+    public List<PluginCalendarStyleDeclaration>? CalendarStyles { get; set; }
 
     /// <summary>声明式单文件载荷（语言包的 <c>i18n/ja.json</c>）。</summary>
     public string? File { get; set; }
@@ -402,9 +414,26 @@ public sealed class PluginManifest
             {
                 var faceCount = Payload?.Faces?.Count ?? 0;
                 var visualizerCount = Payload?.Visualizers?.Count ?? 0;
+                var styleCount = Payload?.CalendarStyles?.Count ?? 0;
                 if ((Payload?.Materials?.Count ?? 0) == 0 && (Payload?.Presets?.Count ?? 0) == 0
-                    && faceCount == 0 && visualizerCount == 0)
-                    Err("payload must contain materials, presets, faces or visualizers");
+                    && faceCount == 0 && visualizerCount == 0 && styleCount == 0)
+                    Err("payload must contain materials, presets, faces, visualizers or calendarStyles");
+                if (styleCount > 8) Err("payload.calendarStyles may contain at most 8 styles");
+                var styleIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var style in Payload?.CalendarStyles ?? new List<PluginCalendarStyleDeclaration>())
+                {
+                    if (style == null) { Err("calendarStyles[] entry must not be null"); continue; }
+                    if (!CalendarStyleSpecValidator.IsValidStyleId(style.Id))
+                        Err($"calendarStyles[].id is invalid: '{style.Id}'");
+                    else if (!styleIds.Add(style.Id))
+                        Err($"calendarStyles[].id is duplicated: '{style.Id}'");
+                    if (style.Name == null || !style.Name.HasAny)
+                        Err($"calendarStyle '{style.Id}': name.zh/en is required");
+                    if (string.IsNullOrWhiteSpace(style.File) || !PluginPaths.IsSafeRelativePath(style.File))
+                        Err($"calendarStyle '{style.Id}': file must be a relative path inside the package");
+                    if (!string.IsNullOrWhiteSpace(style.Preview) && !PluginPaths.IsSafeRelativePath(style.Preview))
+                        Err($"calendarStyle '{style.Id}': preview must be a relative path inside the package");
+                }
                 if (faceCount > 16) Err("payload.faces may contain at most 16 faces");
                 if (visualizerCount > 8) Err("payload.visualizers may contain at most 8 styles");
                 var faceIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

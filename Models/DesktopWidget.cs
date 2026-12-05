@@ -243,6 +243,9 @@ public class DesktopCalendar : AppearanceModel
     public bool IsLocked { get; set; } = false;
     public bool ShowWeekNumbers { get; set; } = false;
     public bool StartOnMonday { get; set; } = true;
+
+    /// <summary>插件日历样式 key（<c>pack:&lt;pluginId&gt;:&lt;styleId&gt;</c>）；空 = 内置当前外观。</summary>
+    public string CalendarStyle { get; set; } = "";
     /// <summary>磁贴模式 — hides the minimize + lock buttons.</summary>
     public bool TileMode { get; set; } = false;
 
@@ -294,6 +297,7 @@ public class DesktopCalendar : AppearanceModel
             Id = Id, X = X, Y = Y, Width = Width, Height = Height, IsVisible = IsVisible,
             IsLocked = IsLocked,
             ShowWeekNumbers = ShowWeekNumbers, StartOnMonday = StartOnMonday,
+            CalendarStyle = CalendarStyle,
             TileMode = TileMode, ControlOpacity = ControlOpacity,
             TextColor = TextColor, ButtonColor = ButtonColor, TodayColor = TodayColor,
             FontSize = FontSize, Opacity = Opacity,

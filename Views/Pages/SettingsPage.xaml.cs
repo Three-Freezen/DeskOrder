@@ -241,6 +241,7 @@ public partial class SettingsPage : UserControl
             AutoAlignBox.IsChecked = cfg.AutoAlign;
             ReverseSyncBox.IsChecked = cfg.ReverseSyncEnabled;
             ImagePreviewBox.IsChecked = cfg.ImagePreviewEnabled;
+            DesktopContextMenuBox.IsChecked = cfg.DesktopContextMenuEnabled;
             SquareSubfolderBox.IsChecked = cfg.SubfolderSquare;
             SelectExpandCorner(cfg.SubfolderExpandCorner);
             AutoCheckUpdateBox.IsChecked = cfg.AutoCheckUpdate;
@@ -588,6 +589,17 @@ public partial class SettingsPage : UserControl
         ShellIconService.ImagePreviewEnabled = cfg.ImagePreviewEnabled;
         ShellIconService.Instance.ClearCache();
         (Application.Current as App)?.ZoneManager?.NotifyChanged();
+    }
+
+    /// <summary>桌面右键菜单开关：写配置后立刻重写/删除 HKCU 注册表树（无需重启）。</summary>
+    void DesktopContextMenu_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_suppress) return;
+        var cfg = _configService.Load();
+        cfg.DesktopContextMenuEnabled = DesktopContextMenuBox.IsChecked == true;
+        _configService.Save(cfg);
+        // Apply 内部自带 try/catch 与 DzTrace 日志：失败只记住，绝不把异常抛回 UI 线程。
+        DesktopContextMenuService.Instance.Apply(cfg.DesktopContextMenuEnabled);
     }
 
     void Language_Changed(object sender, SelectionChangedEventArgs e)

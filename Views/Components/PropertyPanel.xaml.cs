@@ -269,14 +269,26 @@ public partial class PropertyPanel : UserControl
                 RefreshStatusArea();
                 SyncNameFromModel();
             };
+            // ponytail 2026-12-05: 便签标题栏锁按钮只抛 NotesService.LockChanged（不走
+            // NotesChanged），状态区「锁定」开关必须单独订阅才能实时跟随。
+            _noteLockChangedHandler ??= (_, _) => RefreshStatusArea();
             notesService.NotesChanged += _notesChangedHandler;
+            notesService.LockChanged += _noteLockChangedHandler;
         }
         if (_widgetsRef == null && Application.Current is App appW && appW.WidgetService is WidgetService widgetService)
         {
             _widgetsRef = widgetService;
             _clocksChangedHandler ??= RefreshStatusArea;
+            // ponytail 2026-12-05: 播放器标题栏「─」/热键/管理页的隐藏走 HidePlayer/ShowPlayer
+            // → WidgetService.UpdateMediaPlayer → MediaPlayersChanged；漏订这条，状态区的
+            //「显示」开关就不会跟着变（用户反馈的第 5 项）。
+            _widgetLockChangedHandler ??= (_, _) => RefreshStatusArea();
             widgetService.ClocksChanged += _clocksChangedHandler;
             widgetService.CalendarsChanged += _clocksChangedHandler;
+            widgetService.MediaPlayersChanged += _clocksChangedHandler;
+            // 时钟/日历/播放器窗口标题栏锁按钮只抛 LockChanged（不走 Changed），
+            // 状态区新增的「锁定」开关靠它实时刷新。
+            widgetService.LockChanged += _widgetLockChangedHandler;
         }
         // 面板启用开关实时同步 — 面板经热键/托盘/自身"─"按钮开关时,PanelService
         // 发 PanelEnabledChanged,状态区的启用开关立即跟随(参考分区/便签等组件的
@@ -307,6 +319,7 @@ public partial class PropertyPanel : UserControl
         if (_notesRef != null)
         {
             if (_notesChangedHandler != null) _notesRef.NotesChanged -= _notesChangedHandler;
+            if (_noteLockChangedHandler != null) _notesRef.LockChanged -= _noteLockChangedHandler;
             _notesRef = null;
         }
         if (_widgetsRef != null)
@@ -315,7 +328,9 @@ public partial class PropertyPanel : UserControl
             {
                 _widgetsRef.ClocksChanged -= _clocksChangedHandler;
                 _widgetsRef.CalendarsChanged -= _clocksChangedHandler;
+                _widgetsRef.MediaPlayersChanged -= _clocksChangedHandler;
             }
+            if (_widgetLockChangedHandler != null) _widgetsRef.LockChanged -= _widgetLockChangedHandler;
             _widgetsRef = null;
         }
         if (_panelServiceRef != null)
@@ -361,6 +376,8 @@ public partial class PropertyPanel : UserControl
     Action<string, bool>? _zoneLockChangedHandler;
     Action? _notesChangedHandler;
     Action? _clocksChangedHandler;
+    Action<string, bool>? _widgetLockChangedHandler;
+    Action<string, bool>? _noteLockChangedHandler;
     Action? _panelChangedHandler;
     (bool Enabled, string Path)? _lastFolderMappingState;
 
@@ -1115,15 +1132,19 @@ public partial class PropertyPanel : UserControl
                 break;
             case DesktopClock c:
                 if (_statusVisibleCb != null) _statusVisibleCb.IsChecked = c.IsVisible;
+                if (_statusLockCb != null) _statusLockCb.IsChecked = c.IsLocked;
                 break;
             case DesktopCalendar cal:
                 if (_statusVisibleCb != null) _statusVisibleCb.IsChecked = cal.IsVisible;
+                if (_statusLockCb != null) _statusLockCb.IsChecked = cal.IsLocked;
                 break;
             case DesktopMediaPlayer media:
                 if (_statusVisibleCb != null) _statusVisibleCb.IsChecked = media.IsVisible;
+                if (_statusLockCb != null) _statusLockCb.IsChecked = media.IsLocked;
                 break;
             case StickyNote n:
                 if (_statusVisibleCb != null) _statusVisibleCb.IsChecked = n.IsVisible;
+                if (_statusLockCb != null) _statusLockCb.IsChecked = n.IsLocked;
                 break;
             case PanelConfig p:
                 if (_statusVisibleCb != null) _statusVisibleCb.IsChecked = p.PanelEnabled;
@@ -1208,6 +1229,37 @@ public partial class PropertyPanel : UserControl
         zm.SetLocked(z.Id.ToString(), locked); // LockChanged → 窗口锁按钮图标切换
         zm.NotifyChanged();                    // ZonesChanged → 列表行 / 状态区刷新
         zm.SaveConfig();                       // 持久化（窗口 LockBtn_Click 同款）
+    }
+
+    /// <summary>小组件锁定 — 与组件窗口标题栏的锁按钮走同一条路径：服务的 SetLocked
+    /// 内部改模型 + 抛 LockChanged（组件窗口据此切 🔒/🔓、右键「锁定/解锁」文案与四角
+    /// 缩放手柄），随后 Save() 落盘。不要在这里先写模型字段：组件窗口的
+    /// OnServiceLockChanged 若按「模型已是新值」判重会误判早退，图标/手柄不刷新。</summary>
+    void ApplyWidgetLock(object target, bool locked)
+    {
+        // 便签在 NotesService；时钟/日历/播放器在 WidgetService —— 两条服务同签名同语义。
+        if (target is StickyNote n)
+        {
+            if (Application.Current is App appN && appN.NotesService is NotesService notesService)
+            {
+                notesService.SetLocked(n.Id.ToString(), locked);
+                notesService.Save();
+            }
+            return;
+        }
+        string? id = target switch
+        {
+            DesktopClock c => c.Id.ToString(),
+            DesktopCalendar cal => cal.Id.ToString(),
+            DesktopMediaPlayer media => media.Id.ToString(),
+            _ => null,
+        };
+        if (id == null) return;
+        if (Application.Current is App app && app.WidgetService is WidgetService widgetService)
+        {
+            widgetService.SetLocked(id, locked);
+            widgetService.Save();
+        }
     }
 
     // ── 分区 ──
@@ -1329,6 +1381,8 @@ public partial class PropertyPanel : UserControl
         var row1 = new DockPanel { LastChildFill = false };
         _statusVisibleCb = AddStatusSwitch(row1, _loc["PropertyPanel.Status.Visible"], c.IsVisible,
             _ => ToggleVisibility?.Invoke(c));
+        _statusLockCb = AddStatusSwitch(row1, _loc["PropertyPanel.Status.Locked"], c.IsLocked,
+            on => ApplyWidgetLock(c, on));
         StatusHost.Children.Add(row1);
         AddDeleteRow(_loc["ClockPage.Delete"], c);
     }
@@ -1338,6 +1392,8 @@ public partial class PropertyPanel : UserControl
         var row1 = new DockPanel { LastChildFill = false };
         _statusVisibleCb = AddStatusSwitch(row1, _loc["PropertyPanel.Status.Visible"], cal.IsVisible,
             _ => ToggleVisibility?.Invoke(cal));
+        _statusLockCb = AddStatusSwitch(row1, _loc["PropertyPanel.Status.Locked"], cal.IsLocked,
+            on => ApplyWidgetLock(cal, on));
         StatusHost.Children.Add(row1);
         AddDeleteRow(_loc["CalendarPage.Delete"], cal);
     }
@@ -1349,6 +1405,8 @@ public partial class PropertyPanel : UserControl
         var row1 = new DockPanel { LastChildFill = false };
         _statusVisibleCb = AddStatusSwitch(row1, _loc["PropertyPanel.Status.Visible"], media.IsVisible,
             _ => ToggleVisibility?.Invoke(media));
+        _statusLockCb = AddStatusSwitch(row1, _loc["PropertyPanel.Status.Locked"], media.IsLocked,
+            on => ApplyWidgetLock(media, on));
         StatusHost.Children.Add(row1);
 
         // 形态 + 实时播放状态 chips（播放中 / 已暂停 / 未检测到媒体）
@@ -1396,6 +1454,8 @@ public partial class PropertyPanel : UserControl
         var row1 = new DockPanel { LastChildFill = false };
         _statusVisibleCb = AddStatusSwitch(row1, _loc["PropertyPanel.Status.Visible"], n.IsVisible,
             _ => ToggleVisibility?.Invoke(n));
+        _statusLockCb = AddStatusSwitch(row1, _loc["PropertyPanel.Status.Locked"], n.IsLocked,
+            on => ApplyWidgetLock(n, on));
         StatusHost.Children.Add(row1);
         AddDeleteRow(_loc["StickyNotePage.Delete"], n);
         StatusHost.Children.Add(MakeHotkeyStatusRow(
@@ -2792,6 +2852,74 @@ public partial class PropertyPanel : UserControl
     /// <summary>「指针样式」下拉：内置经纬 + 已启用外观包里的面盘。
     /// 面盘 key 为空 = 内置；插件停用/卸载时下拉会显示“原面盘（插件已停用）”，
     /// 模型里的 key 保留，重新启用后自动恢复。</summary>
+    /// <summary>「日历样式」下拉：内置（当前外观）+ 已启用外观包里的样式。
+    /// key 为空 = 内置；插件停用/卸载时下拉显示「原样式（插件已停用）」，模型 key 保留，重新启用后自动恢复。</summary>
+    FrameworkElement MakeCalendarStyleRow(DesktopCalendar c)
+    {
+        var stack = new StackPanel { Margin = new Thickness(0, 2, 0, 2) };
+        stack.Children.Add(new TextBlock
+        {
+            Text = _loc["CalendarProp.CalendarStyle"],
+            FontSize = 11,
+            Foreground = (Brush)FindResource("Brush.Text.Secondary"),
+            Margin = new Thickness(0, 0, 0, 4),
+        });
+
+        var combo = ComboBoxHelper.Create();
+        combo.HorizontalAlignment = HorizontalAlignment.Stretch;
+        combo.MinWidth = 140;
+        bool suppress = false;
+
+        void Rebuild()
+        {
+            string current = c.CalendarStyle ?? "";
+            suppress = true;
+            try
+            {
+                combo.Items.Clear();
+                combo.Items.Add(new ComboBoxItem
+                {
+                    Content = _loc["CalendarProp.CalendarStyle.Builtin"],
+                    Tag = "",
+                });
+                int selected = 0;
+                foreach (var style in AppearancePackService.Instance.CalendarStyles)
+                {
+                    combo.Items.Add(new ComboBoxItem
+                    {
+                        Content = style.DropdownLabel,
+                        Tag = style.Key,
+                    });
+                    if (string.Equals(style.Key, current, StringComparison.Ordinal))
+                        selected = combo.Items.Count - 1;
+                }
+                if (selected == 0 && current.Length > 0)
+                {
+                    combo.Items.Add(new ComboBoxItem
+                    {
+                        Content = _loc["CalendarProp.CalendarStyle.Missing"],
+                        Tag = current,
+                    });
+                    selected = combo.Items.Count - 1;
+                }
+                combo.SelectedIndex = selected;
+            }
+            finally { suppress = false; }
+        }
+
+        combo.DropDownOpened += (_, _) => Rebuild();
+        combo.SelectionChanged += (_, _) =>
+        {
+            if (suppress || combo.SelectedItem is not ComboBoxItem item) return;
+            c.CalendarStyle = item.Tag as string ?? "";
+            Save(c);
+        };
+        Rebuild();
+
+        stack.Children.Add(combo);
+        return stack;
+    }
+
     FrameworkElement MakeClockFaceRow(DesktopClock c)
     {
         var stack = new StackPanel { Margin = new Thickness(0, 2, 0, 2) };
@@ -3121,6 +3249,7 @@ public partial class PropertyPanel : UserControl
 
         // 基本
         var basic = MakeSection(_loc["ZoneProp.Section.Basic"]);
+        basic.Children.Add(MakeCalendarStyleRow(cal));
         basic.Children.Add(MakeIconRow(_loc["ZoneProp.Icon"], cal.IconChar,
             v => { cal.IconChar = v; Save(cal); }, Helpers.IconGlyph.Calendar));
         basic.Children.Add(MakeColorRow(_loc["ZoneProp.IconColor"],
@@ -5237,6 +5366,7 @@ public partial class PropertyPanel : UserControl
         dst.TileMode = src.TileMode;
         dst.ControlOpacity = src.ControlOpacity;
         dst.StartOnMonday = src.StartOnMonday;
+        dst.CalendarStyle = src.CalendarStyle;
         dst.Width = src.Width;
         dst.Height = src.Height;
     }

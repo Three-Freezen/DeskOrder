@@ -63,7 +63,7 @@ public partial class App
         // 用例自己构造缓存与禁用名单；禁掉启动后台拉取，避免线上 registry 在用例跑到一半时覆盖它们。
         PluginService.SuppressBackgroundRefreshForLab = true;
         var cases = caseName == "all"
-            ? new[] { "install", "load", "restart", "disable", "enable", "hide", "uninstall", "offline", "bad", "crash", "cache", "signature", "signature-policy", "lang-install", "lang-switch", "lang-bad", "lang-override", "lang-uninstall", "lang-rtl", "lang-plural", "appearance-install", "appearance-toggle", "appearance-render", "appearance-bad", "appearance-uninstall", "update", "blocked", "dialog", "ui", "dev", "widget-panel", "widgets-page", "security", "tool", "tool-ui", "integration", "marketux", "settings", "multikind", "gh-install", "plugin-settings", "market-updates", "detail-ux", "widget-presets" }
+            ? new[] { "install", "load", "restart", "disable", "enable", "hide", "uninstall", "offline", "bad", "crash", "cache", "signature", "signature-policy", "lang-install", "lang-switch", "lang-bad", "lang-override", "lang-uninstall", "lang-rtl", "lang-plural", "appearance-install", "appearance-toggle", "appearance-render", "appearance-bad", "appearance-uninstall", "calendar-styles", "update", "blocked", "dialog", "ui", "dev", "widget-panel", "widgets-page", "security", "tool", "tool-ui", "integration", "marketux", "settings", "multikind", "gh-install", "plugin-settings", "market-updates", "detail-ux", "widget-presets" }
             : new[] { caseName };
         var results = new List<LabCase>();
         foreach (var name in cases)
@@ -438,6 +438,52 @@ public partial class App
                 item.Check(AcrylicHelper.FindMaterial(key) != null, "materials survive a restart");
                 item.Check(PresetService.For(PresetKind.Zone).LoadAll()
                         .Any(p => p.SourcePackId == AppearancePackId), "presets survive a restart");
+                break;
+            }
+            case "calendar-styles":
+            {
+                const string CalendarPackId = "three-freezen.calendarstyles";
+                var calendarIds = AppearancePackService.Instance.CalendarStyles
+                    .Select(s => s.Key).ToList();
+                if (service.GetRecord(CalendarPackId) == null || calendarIds.Count == 0)
+                {
+                    var calendarPackage = Path.Combine(dir, "appearance-calendarstyles-1.0.0.dopkg");
+                    if (!File.Exists(calendarPackage))
+                        throw new FileNotFoundException(
+                            "calendar styles pack is missing; run tools\\build-calendarstyles.ps1",
+                            calendarPackage);
+                    var calendarResult = await service.Installer!.InstallFromFileAsync(calendarPackage);
+                    if (!calendarResult.Success)
+                        throw new InvalidOperationException(
+                            "cannot install the calendar styles pack: " + calendarResult.Error);
+                    service.RefreshRecords();
+                }
+                if (service.GetRecord(CalendarPackId)?.Enabled != true)
+                    service.SetEnabled(CalendarPackId, true);
+                var styles = AppearancePackService.Instance.CalendarStyles;
+                item.Check(styles.Count == 3, "three calendar styles are registered");
+                item.Check(styles.All(s => s.Key.StartsWith("pack:" + CalendarPackId + ":",
+                        StringComparison.Ordinal)),
+                    "calendar style keys use pack:<pluginId>:<styleId>");
+                item.Check(styles.Any(s => s.Key.EndsWith(":typographic", StringComparison.Ordinal)
+                                           && s.Spec.Today?.Kind == "underline"),
+                    "typographic style carries the underline today marker");
+                item.Check(styles.Any(s => s.Key.EndsWith(":instrument", StringComparison.Ordinal)
+                                           && s.Spec.Selection?.Kind == "corners"),
+                    "instrument style carries the corner selection marker");
+                item.Check(styles.Any(s => s.Key.EndsWith(":beat", StringComparison.Ordinal)
+                                           && s.Spec.Grid?.BeatStrip is { Count: 30 }),
+                    "beat style carries the 30-tick beat strip");
+                item.Check(AppearancePackService.Instance.GetCalendarStyleCount(CalendarPackId) == 3,
+                    "detail count reports three calendar styles");
+                service.SetEnabled(CalendarPackId, false);
+                item.Check(AppearancePackService.Instance.CalendarStyles.Count == 0,
+                    "disabling removes the calendar styles");
+                item.Check(service.GetRecord(CalendarPackId) != null,
+                    "record is kept while the pack is disabled");
+                service.SetEnabled(CalendarPackId, true);
+                item.Check(AppearancePackService.Instance.CalendarStyles.Count == 3,
+                    "re-enabling restores the calendar styles");
                 break;
             }
             case "appearance-toggle":

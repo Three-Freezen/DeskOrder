@@ -34,6 +34,15 @@ public partial class App : System.Windows.Application
     private static Mutex? _mutex;
     private static EventWaitHandle? _activateEvent;
     private static Thread? _activateThread;
+
+    // ponytail 2026-12-05: 桌面右键菜单动作（--deskorder-menu=<action>）的待执行队列。
+    // 首实例带命令启动时先攒在这里 —— new:plugwidget / new:zonebay 依赖插件注册表，
+    // 启动早期执行只会静默失败；等 OnDeferredStartupWork（插件加载/分区坞初始化之后）再补跑。
+    // ActivationListener 在后台线程补投的运行期命令，若启动收尾尚未完成也回灌到这个列表。
+    private readonly List<string> _pendingShellMenuActions = new();
+    private readonly object _pendingShellMenuActionsLock = new();
+    /// <summary>启动收尾是否已完成（受 _pendingShellMenuActionsLock 保护）。</summary>
+    private bool _deferredStartupDone;
     private const string SingleInstanceMutexName = "DeskOrder_SingleInstance";
 
     /// <summary>实际用的互斥体名。允许用环境变量 <c>DESKORDER_MUTEX</c> 覆盖 ——
@@ -235,6 +244,15 @@ public partial class App : System.Windows.Application
         catch { }
 #endif
 
+        // ponytail 2026-12-05: 桌面右键菜单动作参数（外壳菜单项 command 形如
+        // `"DeskOrder.exe" --deskorder-menu=new:zone`）。
+        // 已有实例在跑 → 动作写 IPC 队列 + 唤醒它，本进程立刻退出（不建任何窗口）；
+        // 本进程就是首实例 → 先攒着，等启动收尾（插件/分区坞就绪）再执行。
+        string? shellAction = e.Args
+            .FirstOrDefault(a => a.StartsWith(Services.DesktopContextMenuService.ActionArgPrefix, StringComparison.OrdinalIgnoreCase))
+            ?.Substring(Services.DesktopContextMenuService.ActionArgPrefix.Length)
+            .Trim();
+
         // Single-instance check (session-local). The mutex is only an existence
         // marker; a second launch signals the activation event so the running
         // instance surfaces its management window instead of silently dying into
@@ -267,9 +285,33 @@ public partial class App : System.Windows.Application
 
         if (!createdNew)
         {
+            // ponytail 2026-12-05: 带桌面菜单命令的二次启动不再只是"开管理窗口"：
+            // 先把动作写进 IPC 队列，再发激活信号，由首实例的 ActivationListener 取走执行。
+            // 队列写失败/抛异常时仍然发信号 —— 首实例会退化成原来的"显示管理窗口"，
+            // 至少不是"点了菜单完全没反应"，而且二次启动进程自身也不能因此崩掉。
+            if (!string.IsNullOrEmpty(shellAction))
+            {
+                try
+                {
+                    if (!Services.DesktopContextMenuService.EnqueueCommand(shellAction))
+                        Helpers.DzTrace.Always("[CtxMenu] 动作入队失败，退化为唤醒管理窗口: " + shellAction);
+                }
+                catch (Exception ex)
+                {
+                    Helpers.DzTrace.Always("[CtxMenu] 动作入队异常，退化为唤醒管理窗口: " + ex.Message);
+                }
+            }
             SignalActivation();
             Shutdown();
             return;
+        }
+
+        // ponytail 2026-12-05: 首实例自己带菜单命令启动 —— 动作依赖插件/分区坞就绪，
+        // 交给 OnDeferredStartupWork 末尾执行（见 ExecuteShellMenuAction）。
+        if (!string.IsNullOrEmpty(shellAction))
+        {
+            _pendingShellMenuActions.Add(shellAction);
+            Helpers.DzTrace.Always("[CtxMenu] 首实例启动动作暂存: " + shellAction);
         }
 
         StartActivationListener();
@@ -682,8 +724,9 @@ public partial class App : System.Windows.Application
         var uiBarsFps = ParseArgValue(e.Args, "--ui-bars-fps=");
         var uiPixelDir = ParseArgValue(e.Args, "--ui-pixel=");
         var pixelE2E = ParseArgValue(e.Args, "--pixel-e2e=");
+        var uiCalShotDir = ParseArgValue(e.Args, "--ui-shot-calendar=");
         if (uiShotDir != null || uiHoldName != null || uiCostName != null || uiPagesOut != null
-            || uiBarsFps != null || uiPixelDir != null || pixelE2E != null)
+            || uiBarsFps != null || uiPixelDir != null || pixelE2E != null || uiCalShotDir != null)
         {
             var only = ParseArgValue(e.Args, "--ui-shot-only=");
             var holdMsText = ParseArgValue(e.Args, "--ui-hold-ms=");
@@ -708,6 +751,8 @@ public partial class App : System.Windows.Application
                 try
                 {
                     if (pixelE2E != null) await RunPixelEndToEndAsync(pixelE2E, pixelE2EOut);
+                    if (uiCalShotDir != null)
+                        await RunCalendarStyleShotsAsync(uiCalShotDir, ParseArgValue(e.Args, "--cal-pack="));
                     if (uiBarsFps != null) await RunUiBarsFpsProbeAsync(uiBarsFps, barsOut);
                     if (uiPixelDir != null) await RunUiPixelProbeAsync(uiPixelDir, pixelOut);
                     if (uiPagesOut != null) await RunUiPagesAsync(pagesRounds, uiPagesOut);
@@ -939,8 +984,39 @@ public partial class App : System.Windows.Application
         {
             while (_activateEvent != null)
             {
-                if (_activateEvent.WaitOne())
-                    Dispatcher.BeginInvoke(new Action(ShowManagementWindow));
+                if (!_activateEvent.WaitOne()) continue;
+                // ponytail 2026-12-05: 单次唤醒的处理链单独 try —— IPC 目录读写 / Dispatcher
+                // 派发在关闭期都可能抛，监听线程必须活到进程退出，否则桌面右键动作全部失联。
+                try
+                {
+                    // 先取走 IPC 队列里的具体动作（一个动作一个 Dispatcher 项 —— 单个动作
+                    // 抛异常不会连累同批其它动作），队列为空时才走老的"显示管理窗口"。
+                    var cmds = Services.DesktopContextMenuService.DrainCommands();
+                    if (cmds.Count == 0)
+                    {
+                        Dispatcher.BeginInvoke(new Action(ShowManagementWindow));
+                        continue;
+                    }
+                    foreach (var c in cmds)
+                    {
+                        var a = c;
+                        // 启动收尾（插件加载/分区坞初始化）还没跑完时，动作先回灌到启动队列，
+                        // 否则 new:plugwidget / new:zonebay 会在插件注册表就绪前执行而静默失败。
+                        lock (_pendingShellMenuActionsLock)
+                        {
+                            if (!_deferredStartupDone)
+                            {
+                                _pendingShellMenuActions.Add(a);
+                                continue;
+                            }
+                        }
+                        Dispatcher.BeginInvoke(new Action(() => ExecuteShellMenuAction(a)));
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Helpers.DzTrace.Always("[CtxMenu] activation handling failed: " + ex.Message);
+                }
             }
         }
         catch
@@ -2160,6 +2236,279 @@ public partial class App : System.Windows.Application
         sw.Stop();
         DzTrace.Always($"[Startup] deferred work done in {sw.ElapsedMilliseconds} ms (plugins/zonebay/widgets)");
         StartupTrace("11 deferred startup work done");
+
+        // 4) ponytail 2026-12-05: 桌面右键菜单收尾。必须排在插件加载 / 分区坞初始化之后 ——
+        //    菜单树里的分区坞与插件组件条目要读插件注册表，动作 new:plugwidget / new:zonebay
+        //    也要等插件就绪才有意义。放在 "11" 打点之后：刷新注册表/动作可能弹模态框，
+        //    不拖慢启动耗时统计。失败只记日志，不影响已经启动完成的主程序。
+        try
+        {
+            Services.DesktopContextMenuService.Instance.RefreshIfEnabled();
+        }
+        catch (Exception ex)
+        {
+            DzTrace.Always("[CtxMenu] refresh on startup failed: " + ex.Message);
+        }
+
+        // 先在同一临界区里「取快照 + 清空 + 置完成标志」：ActivationListener 里排队的动作要么
+        // 被收进本次快照，要么看到完成标志后直接 Dispatcher 派发，不会两头都漏。
+        List<string> pendingActions;
+        lock (_pendingShellMenuActionsLock)
+        {
+            pendingActions = new List<string>(_pendingShellMenuActions);
+            _pendingShellMenuActions.Clear();
+            _deferredStartupDone = true;
+        }
+        foreach (var a in pendingActions)
+            ExecuteShellMenuAction(a);
+    }
+
+    /// <summary>
+    /// 执行一条桌面右键菜单动作（动作 id 见 <see cref="Services.DesktopContextMenuService"/>）。
+    ///
+    /// 调用方保证在 UI 线程：首实例启动收尾本身就在 UI 线程；运行期由 ActivationListener
+    /// 经 Dispatcher.BeginInvoke 派发。整个方法包一层 try/catch —— 单个动作失败只记日志，
+    /// 绝不把异常抛给 Dispatcher（否则会走全局未处理异常处理，桌面菜单点一下弹个错误框）。
+    /// </summary>
+    void ExecuteShellMenuAction(string action)
+    {
+        if (string.IsNullOrWhiteSpace(action)) return;
+        var a = action.Trim();
+        try
+        {
+            // 插件组件动作带参数（new:plugwidget:<pluginId>|<typeId>），先单独拆出来。
+            const string plugWidgetPrefix = "new:plugwidget:";
+            if (a.StartsWith(plugWidgetPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                string rest = a[plugWidgetPrefix.Length..];
+                int sep = rest.IndexOf('|');
+                if (sep <= 0 || sep >= rest.Length - 1)
+                {
+                    Helpers.DzTrace.Always("[CtxMenu] 插件组件动作参数不合法: " + a);
+                    return;
+                }
+                string pluginId = rest[..sep];
+                string typeId = rest[(sep + 1)..];
+                // 插件未加载 / 已禁用 / 组件类型不在注册表里时 CreateWidget 返回 null：
+                // 注册表条目可能刚被另一实例的插件变化刷新过，点旧条目就是这种结果，记一行即可。
+                if (Services.PluginService.Instance.CreateWidget(pluginId, typeId) == null)
+                    Helpers.DzTrace.Always($"[CtxMenu] 插件组件不可用: {pluginId} / {typeId}");
+                return;
+            }
+
+            switch (a.ToLowerInvariant())
+            {
+                case "manage":
+                    ShowManagementWindow();
+                    break;
+                // ponytail 2026-12-05: 与托盘/热键语义严格一致 —— showall 用 staggered:false
+                //（桌面菜单是"全局操作"，逐窗慢慢弹开像卡顿）；minimizeall = 折叠(TrayHideAll)，
+                // hideall = 彻底隐藏(TrayFullHideAll)。都不弹二次确认：用户点的就是这两个动作本身，
+                // 再问一遍只会打断。
+                case "showall":
+                    TrayShowAll(staggered: false);
+                    break;
+                case "minimizeall":
+                    TrayHideAll();
+                    break;
+                case "hideall":
+                    TrayFullHideAll();
+                    break;
+                // 「新建」：Windows 传统菜单的注册表静态级联只支持一级子菜单（二级正常、三级不渲染），
+                // 所以菜单里它是叶子动作 —— 点它时在光标处弹出应用内子菜单再选类型。
+                case "new-menu":
+                    ShowNewItemMenu();
+                    break;
+                // 新建类：EnsureManagementWindow 只建不显示 —— 动作自己的编辑器/窗口会把界面带出来，
+                // 不必把管理主窗口硬拉到前台。
+                case "new:zone":
+                    EnsureManagementWindow();
+                    _managementWindow!.NewZone();
+                    break;
+                case "new:dock":
+                    EnsureManagementWindow();
+                    _managementWindow!.NewDock();
+                    break;
+                case "new:clock":
+                    EnsureManagementWindow();
+                    _managementWindow!.NewClock();
+                    break;
+                case "new:calendar":
+                    EnsureManagementWindow();
+                    _managementWindow!.NewCalendar();
+                    break;
+                case "new:note":
+                    EnsureManagementWindow();
+                    _managementWindow!.NewNote();
+                    break;
+                // 这两个会弹模态框：先把管理窗口真正 Show 出来当 owner，否则无主模态框可能
+                // 跑到其它窗口后面（用户以为没反应）或出现在任务栏上找不到。
+                case "new:merged":
+                    ShowManagementWindow();
+                    _managementWindow!.ShowCreateMergedGroupDialog();
+                    break;
+                case "new:media":
+                    ShowManagementWindow();
+                    _managementWindow!.NewMediaPlayer();
+                    break;
+                case "new:zonebay":
+                    // 没有可用的 zonebar 插件（或还没加载完）时返回 null：只记日志，不打扰用户。
+                    if (Services.ZoneBayService.Instance.CreateBarForFirstPlugin() == null)
+                        Helpers.DzTrace.Always("[CtxMenu] new:zonebay: 没有可用的分区坞插件");
+                    break;
+                default:
+                    Helpers.DzTrace.Always("[CtxMenu] 未知动作，忽略: " + a);
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            Helpers.DzTrace.Always("[CtxMenu] action '" + action + "' failed: " + ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// 「新建」子菜单（桌面右键 → DeskOrder → 新建）。
+    ///
+    /// ponytail 2026-12-05: Windows 传统菜单的注册表静态级联只支持一级子菜单（实测二级正常、
+    /// 三级不渲染；空 SubCommands+shell 与 ExtendedSubCommandsKey 两种写法都试过），所以注册表里
+    /// 「新建」是叶子动作 new-menu：点它时在光标处弹出这个应用内菜单，由它继续走 new:zone /
+    /// new:clock… 同一套动作分发。菜单沿用 WPF 侧统一主题（MenuThemeService + 全局右键菜单钩子），
+    /// 观感与托盘菜单/管理界面右键菜单一致。
+    /// </summary>
+    void ShowNewItemMenu()
+    {
+        var menu = new System.Windows.Controls.ContextMenu
+        {
+            // MousePoint：直接开在光标处（贴着刚从传统菜单点下去的位置）。
+            Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint,
+            StaysOpen = false,
+        };
+
+        // 全屏透明遮罩（点外面关菜单用），菜单关闭时一起收掉。
+        System.Windows.Window? catcher = null;
+        // 菜单是否已经打开：Show() 本身会触发一次 Activated（那是遮罩自己的首次激活，
+        // 不能当成"用户点了外面"，否则遮罩会立刻被自己的 Activated 关掉）。
+        bool menuOpened = false;
+
+        void CloseAll()
+        {
+            try { menu.IsOpen = false; } catch { }
+            var c = catcher;
+            catcher = null;
+            try { c?.Close(); } catch { }
+        }
+
+        void Add(string label, string action)
+        {
+            var item = new System.Windows.Controls.MenuItem { Header = label };
+            // 先收起菜单/遮罩，再执行动作：new:merged/new:media 会弹模态框，
+            // 全屏遮罩如果还盖在最上层会把对话框挡住（看起来像点了没反应）。
+            item.Click += (_, _) =>
+            {
+                CloseAll();
+                Dispatcher.BeginInvoke(new Action(() => ExecuteShellMenuAction(action)),
+                    System.Windows.Threading.DispatcherPriority.Background);
+            };
+            menu.Items.Add(item);
+        }
+
+        Add(_loc["Manage.Zones"], "new:zone");
+        Add(_loc["Manage.Docks"], "new:dock");
+        Add(_loc["Sidebar.MergedZones"], "new:merged");
+        // 分区坞：只有装了 zonebar 插件才显示（与侧栏/管理页入口的可用性判断一致）。
+        try
+        {
+            if (Services.ZoneBayService.Instance.HasAnyZoneBayPlugin)
+                Add(_loc["ZoneBay.Nav"], "new:zonebay");
+        }
+        catch (Exception ex)
+        {
+            Helpers.DzTrace.Always("[CtxMenu] zone bay probe failed: " + ex.Message);
+        }
+        Add(_loc["Manage.Clocks"], "new:clock");
+        Add(_loc["Manage.Calendars"], "new:calendar");
+        Add(_loc["Manage.Notes"], "new:note");
+        Add(_loc["Manage.MediaPlayers"], "new:media");
+
+        // 插件组件动态条目：每个「插件 · 组件类型」一项（与插件页「新建组件」菜单同源）。
+        try
+        {
+            foreach (var (record, descriptors) in Services.PluginService.Instance.GetWidgetPlugins())
+            {
+                string pluginName;
+                try
+                {
+                    pluginName = Services.PluginService.Instance.GetLoaded(record.Id)?.Manifest.Name
+                        .Get(_loc.CurrentLanguage) is { Length: > 0 } n ? n : record.Id;
+                }
+                catch { pluginName = record.Id; }
+                foreach (var descriptor in descriptors)
+                {
+                    var typeName = string.IsNullOrWhiteSpace(descriptor.DisplayName)
+                        ? descriptor.Id
+                        : descriptor.DisplayName;
+                    Add($"{pluginName} · {typeName}", $"new:plugwidget:{record.Id}|{descriptor.Id}");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Helpers.DzTrace.Always("[CtxMenu] enumerate widget plugins failed: " + ex.Message);
+        }
+
+        if (menu.Items.Count == 0) return; // 防御：固定项至少 8 个，正常走不到。
+
+        // ponytail 2026-12-05: 桌面菜单唤起时应用通常不在前台，WPF ContextMenu 拿不到鼠标捕获，
+        // 表现就是「点菜单外面关不掉」。这里加一层几乎透明的全屏遮罩窗口兜底：
+        //   · 点遮罩任意位置 → 关菜单（首击若只用于激活窗口，Activated 也会兜底关）；
+        //   · 菜单自己点 Esc / 选中条目 → 一并关掉遮罩。
+        // 遮罩 alpha=1/255，肉眼不可见但可命中；用完即关，不留后台窗口。
+        catcher = new System.Windows.Window
+        {
+            WindowStyle = System.Windows.WindowStyle.None,
+            AllowsTransparency = true,
+            Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(1, 0, 0, 0)),
+            ShowInTaskbar = false,
+            Topmost = true,
+            ResizeMode = System.Windows.ResizeMode.NoResize,
+            Left = SystemParameters.VirtualScreenLeft,
+            Top = SystemParameters.VirtualScreenTop,
+            Width = Math.Max(1, SystemParameters.VirtualScreenWidth),
+            Height = Math.Max(1, SystemParameters.VirtualScreenHeight),
+        };
+        catcher.PreviewMouseDown += (_, _) => CloseAll();
+        // 首击若只用于激活窗口（拿不到 MouseDown），用「菜单已打开之后的再次 Activated」兜底；
+        // Show() 那一次的首次激活不算（见 menuOpened 注释）。
+        catcher.Activated += (_, _) => { if (menuOpened) CloseAll(); };
+        catcher.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == System.Windows.Input.Key.Escape) CloseAll();
+        };
+        catcher.Closed += (_, _) => { try { menu.IsOpen = false; } catch { } };
+        menu.Closed += (_, _) =>
+        {
+            menuOpened = false;
+            var c = catcher;
+            catcher = null;
+            try { c?.Close(); } catch { }
+        };
+
+        try
+        {
+            catcher.Show();
+            // PlacementTarget 给遮罩（MousePoint 定位与目标无关），避免个别 WPF 版本对
+            // 无目标弹出菜单告警；菜单是 Popup，会显示在 Topmost 遮罩之上。
+            menu.PlacementTarget = catcher;
+            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+            menu.IsOpen = true;
+            menuOpened = true;
+        }
+        catch (Exception ex)
+        {
+            Helpers.DzTrace.Always("[CtxMenu] new-menu popup failed: " + ex.Message);
+            CloseAll();
+        }
     }
 
     /// <summary>Phase 2：启动恢复可见挂件 —— 不依赖 ManagementWindow。

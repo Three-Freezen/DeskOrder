@@ -264,39 +264,7 @@
             </StackPanel>
           </Button>
 
-          <!-- Separator above global actions -->
-          <Border Height="1" Margin="8,12" Background="{DynamicResource Brush.Border.Subtle}"/>
-
-          <!-- Global actions -->
-          <Button x:Name="BtnShowAll" Style="{StaticResource NavItem}" Click="ShowAll_Click">
-            <StackPanel Orientation="Horizontal">
-              <Path Width="16" Height="16" Margin="0,0,12,0" Stretch="Uniform"
-                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                    StrokeThickness="1.5" StrokeLineJoin="Round"
-                    Data="{StaticResource Icon.Eye}"/>
-              <TextBlock Text="{loc:Loc Key=Sidebar.ShowAll}" VerticalAlignment="Center"/>
-            </StackPanel>
-          </Button>
-          <Button x:Name="BtnMinimizeAll" Style="{StaticResource NavItem}" Click="MinimizeAll_Click">
-            <StackPanel Orientation="Horizontal">
-              <Path Width="16" Height="16" Margin="0,0,12,0" Stretch="Uniform"
-                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                    StrokeThickness="1.5" StrokeLineJoin="Round"
-                    Data="{StaticResource Icon.Minimize}"/>
-              <TextBlock Text="{loc:Loc Key=Sidebar.MinimizeAll}" VerticalAlignment="Center"/>
-            </StackPanel>
-          </Button>
-          <Button x:Name="BtnHideAll" Style="{StaticResource NavItemDanger}" Click="HideAll_Click">
-            <StackPanel Orientation="Horizontal">
-              <Path Width="16" Height="16" Margin="0,0,12,0" Stretch="Uniform"
-                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                    StrokeThickness="1.5" StrokeLineJoin="Round"
-                    Data="{StaticResource Icon.EyeOff}"/>
-              <TextBlock Text="{loc:Loc Key=Manage.FullHideAll}" VerticalAlignment="Center"/>
-            </StackPanel>
-          </Button>
-
-          <!-- Separator below global actions -->
+          <!-- Separator between nav list and settings/about -->
           <Border Height="1" Margin="8,12" Background="{DynamicResource Brush.Border.Subtle}"/>
 
           <!-- Settings / About -->

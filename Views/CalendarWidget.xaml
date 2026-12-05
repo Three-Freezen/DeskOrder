@@ -13,6 +13,16 @@
         PreviewMouseLeftButtonDown="Window_PreviewMouseLeftButtonDown"
         Width="300" Height="490">
 
+    <Window.Resources>
+        <!-- 插件日历样式的可绑定状态；默认值 = 当前外观，没装插件时零变化。 -->
+        <h:CalendarStyleState x:Key="CalStyle"/>
+        <!-- 备注勾选框对勾 / 添加按钮的字色：内置 = 现值紫，插件样式激活时换成 Accent。 -->
+        <SolidColorBrush x:Key="Cal.NoteCheckBrush" Color="#6C63FF"/>
+        <!-- 完成态勾选框：内置 = 原紫色，插件样式激活时换成 Accent 系（代码换画刷）。 -->
+        <SolidColorBrush x:Key="Cal.NoteCheckFill" Color="#306C63FF"/>
+        <SolidColorBrush x:Key="Cal.NoteCheckBorder" Color="#806C63FF"/>
+    </Window.Resources>
+
     <Grid>
         <Border x:Name="MainContent" Visibility="Visible" ClipToBounds="True" CornerRadius="10">
         <Grid>
@@ -88,7 +98,7 @@
                 </Grid.RowDefinitions>
 
                 <!-- Month/Year header + nav -->
-                <Grid Grid.Row="0" Margin="0,0,0,4"
+                <Grid x:Name="HeaderRow" Grid.Row="0" Margin="0,0,0,4"
                       MouseLeftButtonDown="Window_Drag">
                     <Button x:Name="PrevMonthBtn" Content="&#x25C0;" Width="24" Height="24" FontSize="10"
                             Foreground="#AAFFFFFF" Background="Transparent"
@@ -110,6 +120,7 @@
                 </Grid>
 
                 <!-- Day-of-week headers -->
+                <Border x:Name="BreathRow" Grid.Row="1" IsHitTestVisible="False"/>
                 <UniformGrid Grid.Row="2" Columns="7" Margin="0,0,0,2">
                     <TextBlock x:Name="Dow0" Text="一" TextAlignment="Center"
                                FontSize="10" Foreground="#8080A0"/>
@@ -128,7 +139,7 @@
                 </UniformGrid>
 
                 <!-- Day cells grid -->
-                <ItemsControl Grid.Row="3" ItemsSource="{Binding Cells}">
+                <ItemsControl x:Name="DayGrid" Grid.Row="3" ItemsSource="{Binding Cells}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <UniformGrid Columns="7" Rows="6"/>
@@ -167,7 +178,7 @@
                                                    TextAlignment="Center"
                                                    HorizontalAlignment="Center"/>
                                         <!-- Note indicator dot -->
-                                        <Ellipse Width="4" Height="4" Margin="0,1,0,0"
+                                        <Ellipse x:Name="NoteDot" Width="4" Height="4" Margin="0,1,0,0"
                                                  HorizontalAlignment="Center">
                                             <Ellipse.Style>
                                                 <Style TargetType="Ellipse">
@@ -204,6 +215,19 @@
                                 <DataTrigger Binding="{Binding InMonth}" Value="False">
                                     <Setter TargetName="CellBorder" Property="Opacity" Value="0.25"/>
                                 </DataTrigger>
+                                <!-- 插件日历样式：声明式隐藏内置标记（overlay 接管），避免容器未 realize 时叠双层 -->
+                                <DataTrigger Binding="{Binding Source={StaticResource CalStyle}, Path=TodayFillVisibility}" Value="Collapsed">
+                                    <Setter TargetName="TodayCircle" Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Source={StaticResource CalStyle}, Path=SelectionBoxVisibility}" Value="Collapsed">
+                                    <Setter TargetName="SelectionBorder" Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                                <!-- 插件样式激活 → 三个内置标记一律隐藏（切回内置自动恢复）；放在最后，后声明优先 -->
+                                <DataTrigger Binding="{Binding Source={StaticResource CalStyle}, Path=BuiltinMarkerVisibility}" Value="Collapsed">
+                                    <Setter TargetName="TodayCircle" Property="Visibility" Value="Collapsed"/>
+                                    <Setter TargetName="SelectionBorder" Property="Visibility" Value="Collapsed"/>
+                                    <Setter TargetName="NoteDot" Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
                             </DataTemplate.Triggers>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
@@ -220,10 +244,10 @@
                         </Grid.RowDefinitions>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                             <TextBlock x:Name="NotesDateLabel" Text="备注"
-                                       FontSize="11" Foreground="#AAA0C0"
+                                       FontSize="{Binding Source={StaticResource CalStyle}, Path=NoteTitleFontSize}" Foreground="#AAA0C0"
                                        VerticalAlignment="Center"/>
                             <Button x:Name="AddNoteBtn" Content="+" Width="20" Height="20"
-                                    FontSize="12" Foreground="#6C63FF"
+                                    FontSize="12" Foreground="{DynamicResource Cal.NoteCheckBrush}"
                                     Background="Transparent" BorderThickness="0"
                                     Template="{x:Static h:HoverHighlight.RoundedButtonTemplate}" h:HoverHighlight.IsEnabled="True"
                                     Cursor="Hand" Margin="6,0,0,0"
@@ -233,12 +257,33 @@
                             <ItemsControl ItemsSource="{Binding SelectedNotes}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Grid Margin="0,1" ColumnDefinitions="Auto,*,Auto"
+                                        <Grid Margin="0,1"
+                                              MinHeight="{Binding Source={StaticResource CalStyle}, Path=NoteRowHeight}" ColumnDefinitions="Auto,Auto,*,Auto"
                                               MouseLeftButtonDown="NoteItem_Click"
                                               Background="Transparent" Cursor="Hand">
+                                            <!-- 04 priority bar (hidden for built-in style) -->
+                                            <Grid Grid.Column="0" Width="6" Margin="0,0,2,0"
+                                                  Visibility="{Binding Source={StaticResource CalStyle}, Path=PriorityBarVisibility}">
+                                                <Rectangle x:Name="PBar1" Width="2" Opacity="0.45"
+                                                           Height="{Binding Source={StaticResource CalStyle}, Path=PriorityBar1}"
+                                                           Fill="{DynamicResource Brush.Accent}"
+                                                           HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                                <Rectangle x:Name="PBar2" Width="2" Opacity="0.72" Visibility="Collapsed"
+                                                           Height="{Binding Source={StaticResource CalStyle}, Path=PriorityBar2}"
+                                                           Fill="{DynamicResource Brush.Accent}"
+                                                           HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                                <Rectangle x:Name="PBar3" Width="2" Visibility="Collapsed"
+                                                           Height="{Binding Source={StaticResource CalStyle}, Path=PriorityBar3}"
+                                                           Fill="{DynamicResource Brush.Accent}"
+                                                           HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                            </Grid>
                                             <!-- Checkbox -->
-                                            <Border Grid.Column="0" Width="14" Height="14" CornerRadius="3"
-                                                    BorderBrush="#50FFFFFF" BorderThickness="1"
+                                            <Border Grid.Column="1"
+                                                    Width="{Binding Source={StaticResource CalStyle}, Path=CheckBoxSize}"
+                                                    Height="{Binding Source={StaticResource CalStyle}, Path=CheckBoxSize}"
+                                                    CornerRadius="{Binding Source={StaticResource CalStyle}, Path=CheckBoxCorner}"
+                                                    BorderBrush="#50FFFFFF"
+                                                    BorderThickness="{Binding Source={StaticResource CalStyle}, Path=CheckBoxThickness}"
                                                     Background="Transparent" Cursor="Hand"
                                                     VerticalAlignment="Center" Margin="1,0"
                                                     MouseLeftButtonDown="NoteCheck_Click">
@@ -246,14 +291,14 @@
                                                     <Style TargetType="Border">
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding IsCompleted}" Value="True">
-                                                                <Setter Property="Background" Value="#306C63FF"/>
-                                                                <Setter Property="BorderBrush" Value="#806C63FF"/>
+                                                                <Setter Property="Background" Value="{DynamicResource Cal.NoteCheckFill}"/>
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Cal.NoteCheckBorder}"/>
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
                                                 </Border.Style>
                                                 <TextBlock Text="✓" FontSize="10"
-                                                           Foreground="#6C63FF"
+                                                           Foreground="{DynamicResource Cal.NoteCheckBrush}"
                                                            HorizontalAlignment="Center" VerticalAlignment="Center">
                                                     <TextBlock.Style>
                                                         <Style TargetType="TextBlock">
@@ -267,19 +312,30 @@
                                                 </TextBlock>
                                             </Border>
                                             <!-- Content with ellipsis -->
-                                            <TextBlock Grid.Column="1"
+                                            <TextBlock Grid.Column="2"
                                                        Text="{Binding Content}"
-                                                       FontSize="11" Foreground="#D0D0E0"
+                                                       FontSize="{Binding Source={StaticResource CalStyle}, Path=NoteRowFontSize}"
+                                                       Foreground="#D0D0E0"
                                                        VerticalAlignment="Center" Margin="4,0,4,0"
                                                        TextTrimming="CharacterEllipsis" MaxWidth="160"/>
                                             <!-- Delete button -->
-                                            <Button Grid.Column="2" Content="X" Width="16" Height="16"
+                                            <Button Grid.Column="3" Content="X" Width="16" Height="16"
                                                     FontSize="9" Foreground="#80666688"
                                                     Background="Transparent" BorderThickness="0"
                                                     Cursor="Hand"
                                                     Click="DeleteNote_Click"
                                                     Tag="{Binding}"/>
                                         </Grid>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding Priority}" Value="Normal">
+                                            <Setter TargetName="PBar1" Property="Visibility" Value="Collapsed"/>
+                                            <Setter TargetName="PBar2" Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Priority}" Value="High">
+                                            <Setter TargetName="PBar1" Property="Visibility" Value="Collapsed"/>
+                                            <Setter TargetName="PBar3" Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
@@ -287,6 +343,10 @@
                     </Grid>
                 </Border>
                 </Grid>
+                <!-- 插件日历样式的结构层：行线 / 蚀刻 / 节拍条 / 月进度 / 今日·选中·备注标记。
+                     不参与布局、不吃命中测试；只在样式切换与尺寸变化后重画。 -->
+                <Canvas x:Name="CalStyleOverlay" Grid.RowSpan="5" Panel.ZIndex="6"
+                        IsHitTestVisible="False"/>
                 </Grid>
             </Grid>
         </Border>
