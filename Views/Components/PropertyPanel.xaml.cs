@@ -2935,14 +2935,6 @@ public partial class PropertyPanel : UserControl
         Rebuild();
 
         stack.Children.Add(combo);
-        stack.Children.Add(new TextBlock
-        {
-            Text = _loc["MediaProp.BarsVisualizerHint"],
-            FontSize = 10,
-            Foreground = (Brush)FindResource("Brush.Text.Tertiary"),
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 4, 0, 0),
-        });
         return stack;
     }
 
@@ -3382,14 +3374,6 @@ public partial class PropertyPanel : UserControl
         playback.Children.Add(MakeMediaDataSourceRow(media));
         playback.Children.Add(MakeCheckRow(_loc["MediaProp.AccentFromCover"], media.AccentFromCover,
             v => { media.AccentFromCover = v; Save(media); }));
-        playback.Children.Add(new TextBlock
-        {
-            Text = _loc["MediaProp.AccentHint"],
-            FontSize = 10,
-            Foreground = (Brush)FindResource("Brush.Text.Tertiary"),
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 4, 0, 0),
-        });
         root.Children.Add(playback);
 
         // 形态专属
@@ -3418,14 +3402,6 @@ public partial class PropertyPanel : UserControl
             var gapRow = MakeSliderRow(_loc["MediaProp.BarsCellGap"], 0, 4, 1,
                 media.BarsCellGap >= 0 ? media.BarsCellGap : 2,
                 v => { media.BarsCellGap = (int)Math.Round(v); Save(media); });
-            var pixelHint = new TextBlock
-            {
-                Text = _loc["MediaProp.BarsPixelHint"],
-                FontSize = 10,
-                Foreground = (Brush)FindResource("Brush.Text.Tertiary"),
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 4, 0, 0),
-            };
 
             // 像素样式判定：key 有值且外观包还在（插件停用 → 当内置处理）
             bool PixelSelected()
@@ -3441,7 +3417,6 @@ public partial class PropertyPanel : UserControl
                 SetRowEnabled(cornerRow, !pixel);
                 SetRowShown(cellRow, pixel, animate);
                 SetRowShown(gapRow, pixel, animate);
-                SetRowShown(pixelHint, pixel, animate);
                 _syncPixelColoring?.Invoke();
             }
 
@@ -3451,7 +3426,6 @@ public partial class PropertyPanel : UserControl
             barsSection.Children.Add(cornerRow);
             barsSection.Children.Add(cellRow);
             barsSection.Children.Add(gapRow);
-            barsSection.Children.Add(pixelHint);
             SyncPixelRows(animate: false);
             // 跳动幅度 / 灵敏度：面板上统一 1–100 的细调刻度，真实倍率由模型侧映射
             // （DesktopMediaPlayer.AmplitudeFromLevel / SensitivityFromLevel）。
@@ -3467,14 +3441,6 @@ public partial class PropertyPanel : UserControl
                 v => { media.BarsFps = (int)Math.Round(v); Save(media); });
             fpsRow.Name = "BarsFpsRow";
             barsSection.Children.Add(fpsRow);
-            barsSection.Children.Add(new TextBlock
-            {
-                Text = _loc["MediaProp.BarsFpsHint"],
-                FontSize = 10,
-                Foreground = (Brush)FindResource("Brush.Text.Tertiary"),
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 4, 0, 0),
-            });
             barsSection.Children.Add(MakeCheckRow(_loc["MediaProp.Reflection"], media.BarsReflection,
                 v => { media.BarsReflection = v; Save(media); }));
 
@@ -3489,8 +3455,7 @@ public partial class PropertyPanel : UserControl
                     media.BarsPaletteOverride = v;
                     Save(media);
                 });
-            var paletteOverrideRow = MakeRowWithHint(paletteOverrideCb,
-                _loc["MediaProp.BarsPaletteOverrideHint"]);
+            FrameworkElement paletteOverrideRow = paletteOverrideCb;
 
             void MarkPaletteOverride()
             {
@@ -3664,14 +3629,6 @@ public partial class PropertyPanel : UserControl
         Rebuild();
 
         stack.Children.Add(combo);
-        stack.Children.Add(new TextBlock
-        {
-            Text = _loc["MediaProp.FollowHint"],
-            FontSize = 10,
-            Foreground = (Brush)FindResource("Brush.Text.Tertiary"),
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 4, 0, 0),
-        });
         return stack;
     }
 

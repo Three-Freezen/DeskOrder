@@ -767,6 +767,16 @@ public partial class App
             CaptureTarget(panel, Path.Combine(outDir, "03b-property-colors.png"), 1.5);
             log.AppendLine("03b-property-colors.png captured");
 
+            // 「跟随的应用 / 封面取色」那一段（用户要求把那两段说明小字也删掉）
+            var accentLabel = LocalizationService.Instance["MediaProp.AccentFromCover"];
+            var accentCb = FindVisualChildren<System.Windows.Controls.CheckBox>(panel)
+                .FirstOrDefault(c => (c.Content as string) == accentLabel);
+            accentCb?.BringIntoView();
+            await Task.Delay(350);
+            panel.UpdateLayout();
+            CaptureTarget(panel, Path.Combine(outDir, "03c-property-playback.png"), 1.5);
+            log.AppendLine("03c-property-playback.png captured");
+
             // 滚轮自测：律动样式下拉收起时，滚轮不应改选中项，而应该把面板滚起来
             var styleCombo = FindVisualChildren<System.Windows.Controls.ComboBox>(panel)
                 .FirstOrDefault(c => c.Items.OfType<System.Windows.Controls.ComboBoxItem>()
