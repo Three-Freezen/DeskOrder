@@ -106,6 +106,8 @@ public partial class ZoneWindow : Window
     readonly List<System.Windows.Controls.StackPanel> _extGhosts = new();
     /// <summary>预览期间临时撑开的快捷栏窗口宽度（撑开前的原值）—— 收幽灵时还原。</summary>
     double? _dockPreviewWidth;
+    /// <summary>预览期间「假装还有 N 个图标」：胶囊填充/描边/壁纸玻璃按追加之后的宽度画。</summary>
+    int _dockPreviewCount;
 
     // ── Marquee multi-select (long-press + drag) ──
     // Zone items: hold 350ms → drag draws the marquee (quick drag stays move).
@@ -5098,22 +5100,60 @@ public partial class ZoneWindow : Window
     /// （或者拖去别处），快捷栏就被永久撑宽了。</summary>
     void StretchDockForPreview(Zone dock, int addCount)
     {
+        if (addCount <= 0) return;
+
+        // ① 胶囊本体先按「追加之后」的宽度画：只撑窗口不撑胶囊的话，用户看到的是
+        //    幽灵悬在条外的一片透明区上，观感就是"撑开没生效"。
+        ApplyDockPillPreview(addCount);
+
+        // ② 窗口不够宽就撑开，否则幽灵落在窗口右边界之外（分层窗口只画自己那一块）。
         double need = ZoneLayout.DockWidth(dock, dock.Items.Count + addCount);
         if (need <= Width + 0.5) return;
+        double before = Width;
         _dockPreviewWidth ??= Width;      // 只记第一次撑开前的宽度，反复撑不覆盖
         _applyingDockGeometry = true;
         try { Width = need; }
         finally { _applyingDockGeometry = false; }
+        DzTrace.Log($"[DockGhost] 撑开窗口 {before:F0} → {need:F0}（{dock.Items.Count}+{addCount}）");
     }
 
-    /// <summary>还原 <see cref="StretchDockForPreview"/> 临时撑开的窗口宽度（幂等）。</summary>
+    /// <summary>把胶囊按「当前图标数 + <paramref name="count"/>」预演一遍（幂等）。</summary>
+    void ApplyDockPillPreview(int count)
+    {
+        if (_dockPreviewCount == count) return;
+        _dockPreviewCount = count;
+        RefreshDockPillVisuals();
+    }
+
+    /// <summary>按当前（可能带预览计数的）胶囊宽度重画填充 / 描边 / 壁纸玻璃。</summary>
+    void RefreshDockPillVisuals()
+    {
+        if (!IsDock || !IsLoaded) return;
+        try
+        {
+            ApplyDockBarVisuals(ResolveStyle());
+            DzTrace.Log($"[DockGhost] 胶囊预览宽度 count={_zone.Items.Count}+{_dockPreviewCount}");
+        }
+        catch (Exception ex)
+        {
+            DzTrace.Log("[DockGhost] 胶囊预览重画失败: " + ex.Message);
+        }
+    }
+
+    /// <summary>还原 <see cref="StretchDockForPreview"/> 临时撑开的窗口宽度与胶囊宽度（幂等）。</summary>
     void RestoreDockPreviewWidth()
     {
+        if (_dockPreviewCount != 0)
+        {
+            _dockPreviewCount = 0;
+            RefreshDockPillVisuals();
+        }
         if (_dockPreviewWidth is not { } original) return;
         _dockPreviewWidth = null;         // 先清标记：这次 SizeChanged 反写回模型是"原值"，无害
         _applyingDockGeometry = true;
         try { Width = Math.Max(40, original); }
         finally { _applyingDockGeometry = false; }
+        DzTrace.Log($"[DockGhost] 还原窗口宽度 → {Math.Max(40, original):F0}");
     }
 
     /// <summary>接收来自其它分区拖来的图标:落到悬停点吸附后的格位(被占时与导入
@@ -7083,7 +7123,12 @@ public partial class ZoneWindow : Window
         _applyingDockGeometry = true;
         try
         {
-            if (Math.Abs(Width - w) > 0.5) Width = w;
+            // ponytail 2026-12-12: 拖放预览期间窗口是临时撑宽的（StretchDockForPreview），
+            // 模型里的宽度仍是「还没追加」那份 —— 这里绝不能按它把窗口缩回去。
+            // 拖动途中 OnSize 会 ScheduleSave（500ms 防抖）→ ZonesChanged → 本方法重算几何，
+            // 缩回去之后宽度就再也回不来了（鼠标不动时不会再触发 Show 里的补撑），
+            // 用户看到的就是「撑开没生效」。
+            if (_dockPreviewWidth is null && Math.Abs(Width - w) > 0.5) Width = w;
             if (Math.Abs(Height - h) > 0.5) ApplyProgrammaticHeight(h);
             ResetDockRowTransforms();
             ArrangeDockItems();
@@ -7580,8 +7625,11 @@ public partial class ZoneWindow : Window
     int DockPillTopPx() => (int)Math.Round(ZoneLayout.DockBarTop(_zone) * VisualTreeHelper.GetDpi(this).DpiScaleY);
 
     /// <summary>胶囊宽度（**整设备像素**）。</summary>
+    /// <remarks>ponytail 2026-12-12: 拖放预览时按 <see cref="_dockPreviewCount"/> 把
+    /// 「追加之后」的宽度先画出来 —— 只撑窗口不撑胶囊的话，用户看到的是「幽灵悬在条外」，
+    /// 而不是「条要变长」，观感上就是"撑开没生效"。</remarks>
     int DockPillWidthPx() => Math.Max(1,
-        (int)Math.Round(ZoneLayout.DockPillWidth(_zone, _zone.Items.Count) * VisualTreeHelper.GetDpi(this).DpiScaleX));
+        (int)Math.Round(ZoneLayout.DockPillWidth(_zone, _zone.Items.Count + _dockPreviewCount) * VisualTreeHelper.GetDpi(this).DpiScaleX));
 
     /// <summary>胶囊高度（**整设备像素**）。</summary>
     int DockPillHeightPx() => Math.Max(1,
