@@ -5011,6 +5011,10 @@ public partial class ZoneWindow : Window
         var recv = CurrentReceiveZone();
         if (recv == null) return;
 
+        // 锁定的快捷栏拒收（见 ReceiveExternalItems）：预览也别画 —— 否则看着能放进去、
+        // 松手却原地弹回。顺手把上一帧的幽灵收掉（源窗口每次移动只调 Show，不会先 Hide）。
+        if (recv.DockMode && recv.IsLocked) { HideExternalDropGhost(); return; }
+
         // 幽灵数量跟着选中数走：多了补、少了收（拖动过程中选中集不变，通常只补一次）。
         while (_extGhosts.Count < vms.Count) _extGhosts.Add(CreateExternalGhost());
         while (_extGhosts.Count > vms.Count)
