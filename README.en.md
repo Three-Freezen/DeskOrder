@@ -300,6 +300,8 @@ Use `tools/pack.ps1` to build the installer and portable zip (requires [Inno Set
 
 Releasing is `tools/release.ps1`: push the branch, tag `v<version>`, wait for Actions to finish, then replace the auto-generated release body with `releases\notes-<version>.md` (Chinese + English). Add `-DryRun` to validate the steps without pushing.
 
+Dev quickstart (build / run / test switches / packaging): [docs/dev/build-and-test.md](docs/dev/build-and-test.md) (Chinese). The shortest path is `.\tools\dev\run.ps1` — it builds and launches the Debug build, passing extra args through.
+
 ## Repository Layout
 
 ```

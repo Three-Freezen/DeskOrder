@@ -311,6 +311,8 @@ dotnet publish DesktopZones.csproj -c Release -r win-x64 --self-contained
 
 发版用 `tools/release.ps1`：推送代码 → 打 `v<版本号>` 标签 → 等 Actions 构建完 → 用 `releases\notes-<版本号>.md`（中英双语）覆盖 Release 正文。先加 `-DryRun` 可以只做检查不推送。
 
+开发期入口（构建/运行/自测开关/打包发版速查）：[docs/dev/build-and-test.md](docs/dev/build-and-test.md)。日常最省事的是 `.\tools\dev\run.ps1`（构建 + 启动 Debug，参数透传）。
+
 ## 项目结构
 
 ```
