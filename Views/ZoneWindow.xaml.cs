@@ -102,7 +102,8 @@ public partial class ZoneWindow : Window
     // 源窗口在 Item_MouseMove 里用 WindowFromPoint 命中其它 ZoneWindow 并驱动
     // 其幽灵预览;Item_MouseUp 提交跨分区移动。_externalTarget 只在源窗口上有意义。
     ZoneWindow? _externalTarget;
-    System.Windows.Controls.StackPanel? _extGhost;
+    /// <summary>拖放幽灵：多选时一格一个，逐个画在这批图标**将要落在**的格位上。</summary>
+    readonly List<System.Windows.Controls.StackPanel> _extGhosts = new();
 
     // ── Marquee multi-select (long-press + drag) ──
     // Zone items: hold 350ms → drag draws the marquee (quick drag stays move).
@@ -4148,7 +4149,7 @@ public partial class ZoneWindow : Window
             }
             HideDropIndicator();
             ClearSubfolderDragScale();
-            extTarget.ShowExternalDropGhost(_dv, extScreen, _dragSelection.Count);
+            extTarget.ShowExternalDropGhost(_dragSelection, extScreen);
             return;
         }
         if (_externalTarget != null)
@@ -4386,7 +4387,9 @@ public partial class ZoneWindow : Window
     /// 这里再兜一次，免得被程序化改过的选中集漏掉「主图标」。</summary>
     List<ZoneItemViewModel> CollectDragSelection(ZoneItemViewModel dragged)
     {
-        if (IsDock || dragged == null) return new List<ZoneItemViewModel>();
+        if (dragged == null) return new List<ZoneItemViewModel>();
+        // 快捷栏不做多选（拖动 = 换位），拖动幽灵也只画一个。
+        if (IsDock) return new List<ZoneItemViewModel> { dragged };
         var sel = _vm.Items.Where(i => i.IsSelected).ToList();
         if (!sel.Contains(dragged)) sel.Add(dragged);
         return sel;
@@ -4932,18 +4935,15 @@ public partial class ZoneWindow : Window
         return id == _zone.Id ? _zone : _mgr.Zones.FirstOrDefault(z => z.Id == id);
     }
 
-    /// <summary>拖放幽灵:半透明图标+名称预览,落在悬停点吸附后的格位。
-    /// 每次鼠标移动都会重调以跟随光标。
-    /// ponytail 2026-12-12: <paramref name="count"/> &gt; 1（多选一起搬）时名字后面
-    /// 跟一个「+N」，松手前就能看出这次不止拖了一个。</summary>
-    public void ShowExternalDropGhost(ZoneItemViewModel sourceVm, Point screenPt, int count = 1)
+    /// <summary>把悬停点吸附成目标分区里的落点（第 1 个图标的位置，也是后面几个的
+    /// 搜索原点）。吸附分区的落点被占时交给 <see cref="ComputeLandingSpots"/> 换格子；
+    /// 自由排列的分区照丢照放（历史手感）。
+    /// ponytail 2026-12-12: 抽出来给「幽灵预览」和「真正落盘」共用 —— 两处原来各算
+    /// 一遍，多选一加就得保证松手前后的位置严丝合缝，不能让预览在这儿、落地在那儿。</summary>
+    (double X, double Y) DropAnchor(Zone recv, Point screenPt)
     {
-        if (!AcceptsExternalDrop) return;
-        var recv = CurrentReceiveZone();
-        if (recv == null) return;
-
-        int gs = recv.GridSize;
         var local = PointFromScreen(screenPt);
+        int gs = recv.GridSize;
         double x, y;
         if (recv.SnapToGrid)
         {
@@ -4953,51 +4953,110 @@ public partial class ZoneWindow : Window
         else { x = local.X - ItemW / 2; y = local.Y - ItemH / 2; }
         x = Math.Clamp(x, 0, Math.Max(0, _zone.Width - ItemW));
         y = Math.Clamp(y, 0, Math.Max(0, _zone.Height - ItemH));
+        return (x, y);
+    }
 
+    /// <summary>这批图标各自落在目标分区的哪个格位：第 1 个落在悬停点（沿用原规则：
+    /// 吸附分区落点被占 → 就近换空格），第 2..N 个在落点周围就近补空格。
+    ///
+    /// <paramref name="ignore"/> 是「这批自己」—— 真正落盘时它们可能还挂在目标分区的
+    /// Items 里（直接调 API 的场景），不能把自己的旧位置当成障碍。</summary>
+    List<(double X, double Y)> ComputeLandingSpots(Zone recv, int count, Point screenPt,
+        IEnumerable<ZoneItem>? ignore = null)
+    {
+        var (x, y) = DropAnchor(recv, screenPt);
+        var taken = new List<(double X, double Y)>(recv.Items.Count + count);
+        var own = ignore is null ? null : new HashSet<ZoneItem>(ignore);
+        foreach (var item in recv.Items)
+            if (own == null || !own.Contains(item)) taken.Add((item.X, item.Y));
+
+        var spots = new List<(double X, double Y)>(count);
+        for (int i = 0; i < count; i++)
+        {
+            double px = x, py = y;
+            // 第 1 个沿用原规则（吸附分区落点被占 → 换个空格；自由排列照丢照放），
+            // 第 2..N 个一律在落点周围就近找空格：不叠成一摞，也不飞到分区左上角。
+            if (i > 0 || (recv.SnapToGrid && taken.Any(t => Math.Abs(t.X - px) < 1 && Math.Abs(t.Y - py) < 1)))
+                (px, py) = ZoneLayout.FindNearestFreeSpot(taken, _zone.Width, _zone.Height, ItemW, ItemH, x, y);
+            px = Math.Clamp(px, 0, Math.Max(0, _zone.Width - ItemW));
+            py = Math.Clamp(py, 0, Math.Max(0, _zone.Height - ItemH));
+            spots.Add((px, py));
+            taken.Add((px, py));
+        }
+        return spots;
+    }
+
+    /// <summary>拖放幽灵:半透明图标+名称预览,逐个落在这批图标将要占的格位上
+    /// （位置由 <see cref="ComputeLandingSpots"/> 算，松手后就是这里预览的样子）。
+    /// 每次鼠标移动都会重调以跟随光标。
+    /// ponytail 2026-12-12: 原来是「只画被按住的那一个 + 名字后面跟 +N」；多选拖动
+    /// 视觉上应该看到整批一起走，所以按选中数量画 N 份幽灵。</summary>
+    public void ShowExternalDropGhost(IReadOnlyList<ZoneItemViewModel> vms, Point screenPt)
+    {
+        if (!AcceptsExternalDrop || vms == null || vms.Count == 0) return;
+        var recv = CurrentReceiveZone();
+        if (recv == null) return;
+
+        // 幽灵数量跟着选中数走：多了补、少了收（拖动过程中选中集不变，通常只补一次）。
+        while (_extGhosts.Count < vms.Count) _extGhosts.Add(CreateExternalGhost());
+        while (_extGhosts.Count > vms.Count)
+        {
+            DropIndicatorLayer.Children.Remove(_extGhosts[^1]);
+            _extGhosts.RemoveAt(_extGhosts.Count - 1);
+        }
+
+        var spots = ComputeLandingSpots(recv, vms.Count, screenPt);
         // 幽灵按目标分区的图标尺寸公式预览(与 CurrentIconSize 同式,目标分区私有)
         double iconSize = Math.Max(8, _zone.GridSize - (_zone.HideAppName ? 6 : 18));
-        if (_extGhost == null)
+        for (int i = 0; i < vms.Count; i++)
         {
-            _extGhost = new StackPanel
-            {
-                IsHitTestVisible = false,
-                Opacity = 0.65,
-                HorizontalAlignment = HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Top
-            };
-            var img = new Image
-            {
-                Stretch = Stretch.Uniform,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 0, 0, 4)
-            };
-            RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-            var tb = new TextBlock
-            {
-                FontSize = 10,
-                TextAlignment = TextAlignment.Center,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                Foreground = ItemTextBrush
-            };
-            _extGhost.Children.Add(img);
-            _extGhost.Children.Add(tb);
-            DropIndicatorLayer.Children.Add(_extGhost);
+            var ghost = _extGhosts[i];
+            var img = (Image)ghost.Children[0];
+            var name = (TextBlock)ghost.Children[1];
+            img.Source = vms[i].Icon;
+            img.Width = img.Height = iconSize;
+            name.Text = vms[i].Name;
+            name.MaxWidth = Math.Max(32, _zone.GridSize * 0.9);
+            Canvas.SetLeft(ghost, spots[i].X);
+            Canvas.SetTop(ghost, spots[i].Y);
         }
-        var gImg = (Image)_extGhost.Children[0];
-        var gName = (TextBlock)_extGhost.Children[1];
-        gImg.Source = sourceVm.Icon;
-        gImg.Width = gImg.Height = iconSize;
-        gName.Text = count > 1 ? $"{sourceVm.Name} +{count - 1}" : sourceVm.Name;
-        gName.MaxWidth = Math.Max(32, _zone.GridSize * 0.9);
-        Canvas.SetLeft(_extGhost, x);
-        Canvas.SetTop(_extGhost, y);
+    }
+
+    /// <summary>一格幽灵：图标 + 名字（半透明、不吃鼠标），挂进 DropIndicatorLayer。</summary>
+    System.Windows.Controls.StackPanel CreateExternalGhost()
+    {
+        var ghost = new System.Windows.Controls.StackPanel
+        {
+            IsHitTestVisible = false,
+            Opacity = 0.65,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top
+        };
+        var img = new Image
+        {
+            Stretch = Stretch.Uniform,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 0, 0, 4)
+        };
+        RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+        var tb = new TextBlock
+        {
+            FontSize = 10,
+            TextAlignment = TextAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Foreground = ItemTextBrush
+        };
+        ghost.Children.Add(img);
+        ghost.Children.Add(tb);
+        DropIndicatorLayer.Children.Add(ghost);
+        return ghost;
     }
 
     public void HideExternalDropGhost()
     {
-        if (_extGhost == null) return;
-        DropIndicatorLayer.Children.Remove(_extGhost);
-        _extGhost = null;
+        if (_extGhosts.Count == 0) return;
+        foreach (var ghost in _extGhosts) DropIndicatorLayer.Children.Remove(ghost);
+        _extGhosts.Clear();
     }
 
     /// <summary>接收来自其它分区拖来的图标:落到悬停点吸附后的格位(被占时与导入
@@ -5006,8 +5065,9 @@ public partial class ZoneWindow : Window
     public bool ReceiveExternalItem(ZoneItem raw, Point screenPt)
         => ReceiveExternalItems(new[] { raw }, screenPt);
 
-    /// <summary>批量版（多选跨分区拖动）：第一个按悬停点落位，其余按阅读顺序补空格，
-    /// 不会在目标分区里叠成一摞。落点被占用的判定对自由排列的分区同样生效。</summary>
+    /// <summary>批量版（多选跨分区拖动）：第一个按悬停点落位，其余在落点周围就近补空格，
+    /// 不会在目标分区里叠成一摞。落点位置与拖放幽灵用的是同一份算法
+    /// （<see cref="ComputeLandingSpots"/>），所见即所得。</summary>
     public bool ReceiveExternalItems(IReadOnlyList<ZoneItem> raws, Point screenPt)
     {
         if (raws == null || raws.Count == 0) return false;
@@ -5017,34 +5077,12 @@ public partial class ZoneWindow : Window
         if (recv.DockMode && recv.IsLocked) return false;
         HideExternalDropGhost();
 
-        var local = PointFromScreen(screenPt);
-        int gs = recv.GridSize;
-        double x, y;
-        if (recv.SnapToGrid)
-        {
-            x = ZoneViewModel.SnapToGrid(local.X - ItemW / 2, gs);
-            y = ZoneViewModel.SnapToGridY(local.Y - ItemH / 2, gs);
-        }
-        else { x = local.X - ItemW / 2; y = local.Y - ItemH / 2; }
-        x = Math.Clamp(x, 0, Math.Max(0, _zone.Width - ItemW));
-        y = Math.Clamp(y, 0, Math.Max(0, _zone.Height - ItemH));
-
-        // 目标分区里已有的图标 = 障碍。这批自己先排除（可能本来就在 recv 里），
-        // 之后每落一个就把它记进障碍表，后面的继续找空格。
-        var occupied = recv.Items.Where(i => !raws.Contains(i)).ToList();
+        var spots = ComputeLandingSpots(recv, raws.Count, screenPt, raws);
         for (int i = 0; i < raws.Count; i++)
         {
-            var raw = raws[i];
-            double px = x, py = y;
-            // 第 1 个沿用原规则（吸附分区落点被占 → 换个空格；自由排列照丢照放），
-            // 第 2..N 个一律在落点周围就近找空格：不叠成一摞，也不飞到分区左上角。
-            if (i > 0 || (recv.SnapToGrid && occupied.Any(o => Math.Abs(o.X - px) < 1 && Math.Abs(o.Y - py) < 1)))
-                (px, py) = ZoneLayout.FindNearestFreeSpot(occupied, _zone.Width, _zone.Height, ItemW, ItemH, x, y);
-            px = Math.Clamp(px, 0, Math.Max(0, _zone.Width - ItemW));
-            py = Math.Clamp(py, 0, Math.Max(0, _zone.Height - ItemH));
-            raw.X = px; raw.Y = py;
-            recv.Items.Add(raw);
-            occupied.Add(raw);
+            raws[i].X = spots[i].X;
+            raws[i].Y = spots[i].Y;
+            recv.Items.Add(raws[i]);
         }
         if (recv.DockMode)
         {
