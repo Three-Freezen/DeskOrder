@@ -67,6 +67,17 @@ public partial class App
         yield return ("emoji-picker", () => new EmojiPickerDialog());
         yield return ("icon-picker", () => new IconPickerDialog());
         yield return ("media-mode", () => new MediaModePickerDialog());
+        // 面板「全部显示」下新建次级分区/导入时的目标分区选择框（2026-12-12 从
+        // PanelWindow.GetTargetZone 里手搓的匿名 Window 抽成正式弹窗）。
+        // 第五条故意给个长名字，用来核对 TextTrimming 与行高。
+        yield return ("zone-picker", () => new ZonePickerDialog(new[]
+        {
+            new Zone { Name = "设置" },
+            new Zone { Name = "AI" },
+            new Zone { Name = "工具" },
+            new Zone { Name = "游戏" },
+            new Zone { Name = "学习资料与课程录像归档" },
+        }));
         yield return ("motion", () => new MotionSettingsDialog(
             HoverExpandAnimationKind.ScaleExpand, HoverExpandOrigin.ButtonCenter, 1.0));
         yield return ("panel-popup-motion", () => new PanelPopupMotionDialog(
