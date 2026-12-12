@@ -104,6 +104,8 @@ public partial class ZoneWindow : Window
     ZoneWindow? _externalTarget;
     /// <summary>拖放幽灵：多选时一格一个，逐个画在这批图标**将要落在**的格位上。</summary>
     readonly List<System.Windows.Controls.StackPanel> _extGhosts = new();
+    /// <summary>预览期间临时撑开的快捷栏窗口宽度（撑开前的原值）—— 收幽灵时还原。</summary>
+    double? _dockPreviewWidth;
 
     // ── Marquee multi-select (long-press + drag) ──
     // Zone items: hold 350ms → drag draws the marquee (quick drag stays move).
@@ -4964,6 +4966,18 @@ public partial class ZoneWindow : Window
     List<(double X, double Y)> ComputeLandingSpots(Zone recv, int count, Point screenPt,
         IEnumerable<ZoneItem>? ignore = null)
     {
+        // 快捷栏没有方格：拖进来就是**追加到条尾**（ReceiveExternalItems 里也是先
+        // Add 到末尾、再 ArrangeDock 按序号排），所以预览直接画在追加后的位置上，
+        // 不参与分区那套「落点吸附 + 就近补空格」。
+        if (recv.DockMode)
+        {
+            var dockSpots = new List<(double X, double Y)>(count);
+            double band = ZoneLayout.DockBandTop(recv);
+            for (int i = 0; i < count; i++)
+                dockSpots.Add((ZoneLayout.DockX(recv, recv.Items.Count + i), band));
+            return dockSpots;
+        }
+
         var (x, y) = DropAnchor(recv, screenPt);
         var taken = new List<(double X, double Y)>(recv.Items.Count + count);
         var own = ignore is null ? null : new HashSet<ZoneItem>(ignore);
@@ -5006,8 +5020,16 @@ public partial class ZoneWindow : Window
         }
 
         var spots = ComputeLandingSpots(recv, vms.Count, screenPt);
-        // 幽灵按目标分区的图标尺寸公式预览(与 CurrentIconSize 同式,目标分区私有)
-        double iconSize = Math.Max(8, _zone.GridSize - (_zone.HideAppName ? 6 : 18));
+
+        // 快捷栏：追加到末尾 = 条体要变长。预览期间先把窗口撑到「追加之后」的宽度，
+        // 否则幽灵画在窗口右边界之外（分层窗口只画自己那一块），等于看不见。
+        if (recv.DockMode) StretchDockForPreview(recv, vms.Count);
+
+        // 幽灵按目标分区的图标尺寸公式预览(与 CurrentIconSize / DockIconSize 同式)
+        double iconSize = recv.DockMode
+            ? ZoneLayout.DockIconSize(recv)
+            : Math.Max(8, _zone.GridSize - (_zone.HideAppName ? 6 : 18));
+        double nameMaxWidth = Math.Max(32, _zone.GridSize * 0.9);
         for (int i = 0; i < vms.Count; i++)
         {
             var ghost = _extGhosts[i];
@@ -5016,7 +5038,9 @@ public partial class ZoneWindow : Window
             img.Source = vms[i].Icon;
             img.Width = img.Height = iconSize;
             name.Text = vms[i].Name;
-            name.MaxWidth = Math.Max(32, _zone.GridSize * 0.9);
+            name.MaxWidth = nameMaxWidth;
+            // 快捷栏可以关掉名称（与分区同一个开关），幽灵跟着不画名字。
+            name.Visibility = recv.DockMode && recv.HideAppName ? Visibility.Collapsed : Visibility.Visible;
             Canvas.SetLeft(ghost, spots[i].X);
             Canvas.SetTop(ghost, spots[i].Y);
         }
@@ -5054,9 +5078,38 @@ public partial class ZoneWindow : Window
 
     public void HideExternalDropGhost()
     {
-        if (_extGhosts.Count == 0) return;
-        foreach (var ghost in _extGhosts) DropIndicatorLayer.Children.Remove(ghost);
-        _extGhosts.Clear();
+        // 先摘幽灵再还原宽度：反过来的话窗口先缩回去，最后一帧幽灵会被切掉半边。
+        if (_extGhosts.Count > 0)
+        {
+            foreach (var ghost in _extGhosts) DropIndicatorLayer.Children.Remove(ghost);
+            _extGhosts.Clear();
+        }
+        RestoreDockPreviewWidth();
+    }
+
+    /// <summary>预览期间把快捷栏窗口撑到「追加之后」的宽度。
+    ///
+    /// 只改窗口宽度、**不碰模型**：<see cref="_dockPreviewWidth"/> 置位期间
+    /// <see cref="OnSize"/> 不会把 Width 反写回 _zone.Width —— 否则拖到一半取消
+    /// （或者拖去别处），快捷栏就被永久撑宽了。</summary>
+    void StretchDockForPreview(Zone dock, int addCount)
+    {
+        double need = ZoneLayout.DockWidth(dock, dock.Items.Count + addCount);
+        if (need <= Width + 0.5) return;
+        _dockPreviewWidth ??= Width;      // 只记第一次撑开前的宽度，反复撑不覆盖
+        _applyingDockGeometry = true;
+        try { Width = need; }
+        finally { _applyingDockGeometry = false; }
+    }
+
+    /// <summary>还原 <see cref="StretchDockForPreview"/> 临时撑开的窗口宽度（幂等）。</summary>
+    void RestoreDockPreviewWidth()
+    {
+        if (_dockPreviewWidth is not { } original) return;
+        _dockPreviewWidth = null;         // 先清标记：这次 SizeChanged 反写回模型是"原值"，无害
+        _applyingDockGeometry = true;
+        try { Width = Math.Max(40, original); }
+        finally { _applyingDockGeometry = false; }
     }
 
     /// <summary>接收来自其它分区拖来的图标:落到悬停点吸附后的格位(被占时与导入
@@ -5989,7 +6042,9 @@ public partial class ZoneWindow : Window
         {
             // 快捷栏：宽高是算出来的，不能反着写回模型（否则下一次算出来的尺寸会被它覆盖），
             // 只有外部（用户手动改图标大小/倒影开关）真的改了才走 ApplyDockGeometry。
-            if (!_applyingDockGeometry)
+            // 拖放预览期间窗口被临时撑宽（StretchDockForPreview），那一次 SizeChanged
+            // 同样不能反写 —— 否则拖到一半取消，快捷栏就被永久撑宽了。
+            if (!_applyingDockGeometry && _dockPreviewWidth is null)
             {
                 _zone.Width = Width;
                 _zone.Height = Height;
