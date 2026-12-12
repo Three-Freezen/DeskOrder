@@ -83,8 +83,15 @@ public static class ZoneLayout
     public static (double X, double Y) FindNearestFreeSpot(IEnumerable<ZoneItem> items,
         double zoneWidth, double zoneHeight, double itemW, double itemH,
         double aroundX, double aroundY)
+        => FindNearestFreeSpot(items.Select(i => (i.X, i.Y)).ToList(),
+            zoneWidth, zoneHeight, itemW, itemH, aroundX, aroundY);
+
+    /// <summary>同上，但占用位用纯坐标给出 —— 拖放幽灵预览要连着算「这一批落下去之后」
+    /// 的位置（手里只有 VM 没有 ZoneItem），用坐标表就不用造一堆临时对象。</summary>
+    public static (double X, double Y) FindNearestFreeSpot(IReadOnlyList<(double X, double Y)> taken,
+        double zoneWidth, double zoneHeight, double itemW, double itemH,
+        double aroundX, double aroundY)
     {
-        var list = items.ToList();
         double pitchX = itemW + CellGap;
         double pitchY = itemH + CellGap;
         int cols = Math.Max(1, (int)Math.Ceiling((zoneWidth - Pad) / pitchX));
@@ -108,14 +115,33 @@ public static class ZoneLayout
                 if (x + itemW > zoneWidth) break;
                 int dist = Math.Abs(r - r0) + Math.Abs(c - c0);
                 if (dist >= bestDist) continue;
-                if (OverlapsAny(list, x, y, itemW, itemH)) continue;
+                if (OverlapsAny(taken, x, y, itemW, itemH)) continue;
                 best = (x, y);
                 bestDist = dist;
             }
         }
 
         if (best is { } spot) return (spot.X, spot.Y);
-        return FindFreeSpot(list, zoneWidth, zoneHeight, itemW, itemH);
+
+        // 整区都排满：与 <see cref="FindFreeSpot"/> 的兜底同一套算法 —— 退到最下面
+        // 一行里最右那颗的右下方。这里直接对坐标表算，不为了复用造一堆假 ZoneItem。
+        double bottomY = 0, rightX = 0;
+        for (int i = 0; i < taken.Count; i++)
+            if (taken[i].Y > bottomY) bottomY = taken[i].Y;
+        for (int i = 0; i < taken.Count; i++)
+            if (Math.Abs(taken[i].Y - bottomY) < itemH / 2 && taken[i].X > rightX) rightX = taken[i].X;
+        return (Math.Min(rightX + itemW, Math.Max(0, zoneWidth - itemW)), bottomY + itemH);
+    }
+
+    static bool OverlapsAny(IReadOnlyList<(double X, double Y)> items, double x, double y, double itemW, double itemH)
+    {
+        for (int i = 0; i < items.Count; i++)
+        {
+            var item = items[i];
+            if (x < item.X + itemW && x + itemW > item.X && y < item.Y + itemH && y + itemH > item.Y)
+                return true;
+        }
+        return false;
     }
 
     /// <summary>
