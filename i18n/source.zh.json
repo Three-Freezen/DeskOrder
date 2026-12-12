@@ -1019,6 +1019,8 @@
   "Plugin.Offline.Dns": "域名解析失败",
   "Plugin.Offline.Tls": "证书校验失败",
   "Plugin.Offline.Network": "网络请求失败",
+  "Plugin.Network.DownloadHttp": "插件包下载失败（HTTP {0}）",
+  "Plugin.Network.InstallFailed": "插件包下载失败（{0}）。请检查网络或代理后重试；也可以从浏览器打开下载页，手动下载 .dopkg 后用「本地导入」安装。",
   "Plugin.InstallConfirm.Title": "安装插件",
   "Plugin.InstallConfirm.Body": "即将安装「{0}」。\n\n类型：{1}\n作者：{2}\n版本：{3}\n包大小：{4}\nSHA-256：{5}\n权限：{6}\n\n⚠ 插件由社区制作，官方不做代码审核；装好后默认不启用。",
   "Plugin.InstallConfirm.UnknownAuthor": "（未知发布者）",

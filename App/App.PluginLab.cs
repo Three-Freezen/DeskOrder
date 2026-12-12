@@ -63,7 +63,7 @@ public partial class App
         // 用例自己构造缓存与禁用名单；禁掉启动后台拉取，避免线上 registry 在用例跑到一半时覆盖它们。
         PluginService.SuppressBackgroundRefreshForLab = true;
         var cases = caseName == "all"
-            ? new[] { "install", "load", "restart", "disable", "enable", "hide", "uninstall", "offline", "bad", "crash", "cache", "signature", "signature-policy", "lang-install", "lang-switch", "lang-bad", "lang-override", "lang-uninstall", "lang-rtl", "lang-plural", "appearance-install", "appearance-toggle", "appearance-render", "appearance-bad", "appearance-uninstall", "calendar-styles", "update", "blocked", "dialog", "ui", "dev", "widget-panel", "widgets-page", "security", "tool", "tool-ui", "integration", "marketux", "settings", "multikind", "gh-install", "plugin-settings", "market-updates", "detail-ux", "widget-presets" }
+            ? new[] { "install", "load", "restart", "disable", "enable", "hide", "uninstall", "offline", "network", "bad", "crash", "cache", "signature", "signature-policy", "lang-install", "lang-switch", "lang-bad", "lang-override", "lang-uninstall", "lang-rtl", "lang-plural", "appearance-install", "appearance-toggle", "appearance-render", "appearance-bad", "appearance-uninstall", "calendar-styles", "update", "blocked", "dialog", "ui", "dev", "widget-panel", "widgets-page", "security", "tool", "tool-ui", "integration", "marketux", "settings", "multikind", "gh-install", "plugin-settings", "market-updates", "detail-ux", "widget-presets" }
             : new[] { caseName };
         var results = new List<LabCase>();
         foreach (var name in cases)
@@ -199,6 +199,11 @@ public partial class App
                 item.Check(result.Offline, "offline is reported");
                 item.Check(result.Entries.Count == 0, "no entries without cache");
                 item.Check(!string.IsNullOrEmpty(result.Error), "error message is kept");
+                break;
+            }
+            case "network":
+            {
+                await RunNetworkCaseAsync(item, dir);
                 break;
             }
             case "bad":
