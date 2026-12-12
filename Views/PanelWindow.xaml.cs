@@ -1679,8 +1679,12 @@ public partial class PanelWindow : Window
 
         contextMenu.Items.Add(new Separator());
 
-        // 设置 — 与分区端"设置"对齐(无"面板"前缀)。
-        var settingsItem = new MenuItem { Icon = MenuIconFactory.Icon("Menu.Settings"), Header = _loc["Panel.Settings"] };
+        // ponytail 2026-12-12: 设置项直接沿用分区端那一项 —— 文案取 ZoneMenu.Settings
+        // （「设置」；原来取 Panel.Settings，中文是「面板设置」，和分区菜单对不上），
+        // 图标取 ⚙ 字形（MenuIconBinder 的规矩：设置/锁定/置顶不画几何，直接用各组件
+        // 标题栏按钮的字符；面板标题栏那颗齿轮就是 ⚙，原来这里画的是矢量 Menu.Settings，
+        // 同一个菜单里只有它一个几何图标，看着最扎眼）。
+        var settingsItem = new MenuItem { Icon = MenuIconFactory.Glyph("⚙"), Header = _loc["ZoneMenu.Settings"] };
         settingsItem.Click += (_, _) => SettingsBtn_Click(null!, null!);
         contextMenu.Items.Add(settingsItem);
 
@@ -1864,120 +1868,12 @@ public partial class PanelWindow : Window
 
         if (_zoneManager.Zones.Count > 1)
         {
-            // Show zone selection dialog
-            var dlg = new Window
-            {
-                Title = _loc["Dialog.SelectZone"],
-                Width = 300, Height = 200,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Owner = this,
-                ResizeMode = ResizeMode.NoResize,
-                WindowStyle = WindowStyle.None,
-                AllowsTransparency = true,
-                Background = Brushes.Transparent
-            };
-
-            var mainBorder = new Border
-            {
-                Background = new SolidColorBrush(Color.FromRgb(0x1A, 0x1A, 0x2E)),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF)),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(10)
-            };
-
-            var grid = new Grid { Margin = new Thickness(18) };
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-            // Title
-            var titleText = new TextBlock
-            {
-                Text = _loc["Dialog.SelectTargetZone"],
-                FontSize = 14,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0xE8, 0xF0)),
-                Margin = new Thickness(0, 0, 0, 12)
-            };
-            Grid.SetRow(titleText, 0);
-            grid.Children.Add(titleText);
-
-            // Title/content divider (与液态玻璃二级窗口同款,用本窗口自己的半透明白配色)
-            var separator = new Border
-            {
-                Height = 1,
-                Margin = new Thickness(0, 0, 0, 10)
-            };
-            separator.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "Menu.Separator");
-            Grid.SetRow(separator, 1);
-            grid.Children.Add(separator);
-
-            // Zone list
-            var listBox = new ListBox
-            {
-                Background = Brushes.Transparent,
-                BorderThickness = new Thickness(1),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(0x15, 0xFF, 0xFF, 0xFF)),
-                Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0xE8, 0xF0))
-            };
-            foreach (var zone in _zoneManager.Zones)
-            {
-                listBox.Items.Add(zone.Name);
-            }
-            listBox.SelectedIndex = 0;
-            Grid.SetRow(listBox, 2);
-            grid.Children.Add(listBox);
-
-            // Buttons
-            var buttonPanel = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                HorizontalAlignment = HorizontalAlignment.Right,
-                Margin = new Thickness(0, 12, 0, 0)
-            };
-
-            Zone? selectedZone = null;
-
-            var cancelButton = new Button
-            {
-                Content = _loc["Common.Cancel"],
-                Width = 60, Height = 28, FontSize = 11,
-                Background = new SolidColorBrush(Color.FromArgb(0x15, 0xFF, 0xFF, 0xFF)),
-                Foreground = new SolidColorBrush(Color.FromRgb(0xA0, 0xA0, 0xC0)),
-                BorderThickness = new Thickness(1),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(0x25, 0xFF, 0xFF, 0xFF)),
-                Margin = new Thickness(0, 0, 8, 0)
-            };
-            cancelButton.Click += (_, _) => dlg.Close();
-            buttonPanel.Children.Add(cancelButton);
-
-            var selectButton = new Button
-            {
-                Content = _loc["Dialog.Select"],
-                Width = 60, Height = 28, FontSize = 11,
-                Background = new SolidColorBrush(Color.FromRgb(0x7C, 0x3A, 0xED)),
-                Foreground = Brushes.White,
-                BorderThickness = new Thickness(0)
-            };
-            selectButton.Click += (_, _) =>
-            {
-                if (listBox.SelectedIndex >= 0)
-                {
-                    selectedZone = _zoneManager.Zones[listBox.SelectedIndex];
-                }
-                dlg.Close();
-            };
-            buttonPanel.Children.Add(selectButton);
-
-            Grid.SetRow(buttonPanel, 3);
-            grid.Children.Add(buttonPanel);
-
-            mainBorder.Child = grid;
-            dlg.Content = mainBorder;
-            dlg.ShowDialog();
-
-            return selectedZone;
+            // ponytail 2026-12-12: 原来是本方法里手搓的匿名 Window（硬编码 #1A1A2E 底色 +
+            // 系统默认 ListBox + 紫色裸按钮），和 RenameDialog / ShellLocationPickerWindow /
+            // MediaModePickerDialog 那套二级弹窗不是一个长相。抽成正式对话框（同 Menu.*
+            // 调色板 + 毛玻璃 + OutlineBtn/FillBtn），代码也一并瘦下来。
+            var picker = new ZonePickerDialog(_zoneManager.Zones) { Owner = this };
+            return picker.ShowDialog() == true ? picker.SelectedZone : null;
         }
 
         return null;
