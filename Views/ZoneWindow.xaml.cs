@@ -92,6 +92,9 @@ public partial class ZoneWindow : Window
     private Point _ds, _is;
     private ZoneItemViewModel? _dv;
     private FrameworkElement? _de;
+    /// <summary>本次拖动要一起搬的那批图标（多选时 = 整个选中组，含被拖的那一个）。
+    /// 拖动开始时定一次，跨分区提交时整组过去；单选 / 快捷栏拖动只有一个。</summary>
+    private List<ZoneItemViewModel> _dragSelection = new();
     private System.Windows.Shapes.Rectangle? _dropIndicator;
     private const double BarThickness = 3, BarLength = 80;
 
@@ -4121,6 +4124,9 @@ public partial class ZoneWindow : Window
         {
             if (Math.Abs(d.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(d.Y) < SystemParameters.MinimumVerticalDragDistance) return;
             _dragging = true;
+            // ponytail 2026-12-12: 拖动开始时把「要一起搬的这批」定下来（拖动过程中
+            // 选中集不会变），跨分区松手时整组过去 —— 原来只搬被按住的那一个。
+            _dragSelection = CollectDragSelection(_dv);
             // 锁定的快捷栏：图标不跟手（拖了就只是"划了一下"），透明/位置都不动。
             _de.Opacity = (IsDock && _zone.IsLocked) ? 1.0 : 0.7;
         }
@@ -4142,7 +4148,7 @@ public partial class ZoneWindow : Window
             }
             HideDropIndicator();
             ClearSubfolderDragScale();
-            extTarget.ShowExternalDropGhost(_dv, extScreen);
+            extTarget.ShowExternalDropGhost(_dv, extScreen, _dragSelection.Count);
             return;
         }
         if (_externalTarget != null)
@@ -4205,7 +4211,7 @@ public partial class ZoneWindow : Window
         var dv = _dv;
         var de = _de;
         bool dragged = _dragging;
-        if (dv == null) return;
+        if (dv == null) { _dragSelection = new(); return; }
         // 先把状态清空、再放捕获 —— 否则 ReleaseMouseCapture 会同步触发 LostMouseCapture，
         // 收尾逻辑看到 _de 还在就会把这次"正常松手"当成丢捕获取消掉。
         _dv = null; _de = null; _dragging = false;
@@ -4221,7 +4227,7 @@ public partial class ZoneWindow : Window
             var ext = _externalTarget;
             _externalTarget = null;
             ext?.HideExternalDropGhost();
-            if (ext == null || !CommitCrossZoneMove(ext, PointToScreen(e.GetPosition(this)), dv))
+            if (ext == null || !CommitCrossZoneMove(ext, PointToScreen(e.GetPosition(this)), dv, _dragSelection))
             {
                 if (IsDock)
                 {
@@ -4256,6 +4262,7 @@ public partial class ZoneWindow : Window
         }
         HideDropIndicator();
         ClearSubfolderDragScale();
+        _dragSelection = new();
     }
 
     /// <summary>
@@ -4279,6 +4286,7 @@ public partial class ZoneWindow : Window
         }
         HideDropIndicator();
         ClearSubfolderDragScale();
+        _dragSelection = new();
         if (IsDock)
         {
             ZoneLayout.ArrangeDock(_zone);
@@ -4336,18 +4344,52 @@ public partial class ZoneWindow : Window
     /// 返回 false = 目标拒收,调用方回退本地换位。
     /// ponytail 2026-11-01: 被拖的条目改成**参数**传进来 —— 调用点（Item_MouseUp）现在会
     /// 先清 `_dv` 再提交（为了不让 ReleaseMouseCapture 触发的 LostMouseCapture 把这次正常
-    /// 松手当成丢捕获取消），继续读 `_dv` 会永远是 null、跨分区拖拽全部失效。</summary>
-    bool CommitCrossZoneMove(ZoneWindow target, Point screenPt, ZoneItemViewModel dragged)
+    /// 松手当成丢捕获取消），继续读 `_dv` 会永远是 null、跨分区拖拽全部失效。
+    /// ponytail 2026-12-12: 支持多选 —— `group` 是拖动开始时锁定的选中组（含被拖的那个），
+    /// 整组一起搬过去；为空或只有一个时就是原来的单图标行为。</summary>
+    bool CommitCrossZoneMove(ZoneWindow target, Point screenPt, ZoneItemViewModel dragged,
+        IReadOnlyList<ZoneItemViewModel>? group = null)
     {
         if (dragged == null) return false;
-        var raw = ResolveSourceZoneItem(dragged);
-        if (raw == null) return false;
-        var owner = OwnerZoneOf(dragged) ?? _zone;
-        if (!target.ReceiveExternalItem(raw, screenPt)) return false;
-        owner.Items.Remove(raw);
+
+        var vms = group is { Count: > 1 } && group.Contains(dragged)
+            ? group
+            : new[] { dragged };
+
+        // 条目可能分属不同分区（合并组 / 分区坞会把多个分区画在同一个窗口里），
+        // 所以逐条按所属分区收集：落点由目标分区算，移除要回到各自的老东家。
+        var recv = target.CurrentReceiveZone();
+        var moving = new List<(Zone Owner, ZoneItem Item)>(vms.Count);
+        foreach (var vm in vms)
+        {
+            var raw = ResolveSourceZoneItem(vm);
+            if (raw == null) continue;
+            var owner = OwnerZoneOf(vm) ?? _zone;
+            // 本来就在目标分区里的条目不算「移入」：Add 会把同一个对象塞两遍，
+            // 紧接着按 owner 移除又把它刚加进去的那份删掉。
+            if (ReferenceEquals(owner, recv)) continue;
+            moving.Add((owner, raw));
+        }
+        if (moving.Count == 0) return false;
+
+        if (!target.ReceiveExternalItems(moving.Select(m => m.Item).ToList(), screenPt)) return false;
+        foreach (var (owner, item) in moving) owner.Items.Remove(item);
+        if (moving.Count > 1)
+            DzTrace.Log($"[CrossZone] 多选搬运 {moving.Count} 个 → '{recv?.Name}'");
         _mgr.SaveConfig();
         _mgr.NotifyChanged();
         return true;
+    }
+
+    /// <summary>拖动要一起搬的那批图标。快捷栏不做多选（拖动 = 换位），永远只搬一个；
+    /// 网格 / 合并视图取当前选中的全部 —— 被拖的图标在 MouseDown 里已经保证是选中的，
+    /// 这里再兜一次，免得被程序化改过的选中集漏掉「主图标」。</summary>
+    List<ZoneItemViewModel> CollectDragSelection(ZoneItemViewModel dragged)
+    {
+        if (IsDock || dragged == null) return new List<ZoneItemViewModel>();
+        var sel = _vm.Items.Where(i => i.IsSelected).ToList();
+        if (!sel.Contains(dragged)) sel.Add(dragged);
+        return sel;
     }
 
     // ── SubFolder 图标右键菜单 ──
@@ -4891,8 +4933,10 @@ public partial class ZoneWindow : Window
     }
 
     /// <summary>拖放幽灵:半透明图标+名称预览,落在悬停点吸附后的格位。
-    /// 每次鼠标移动都会重调以跟随光标。</summary>
-    public void ShowExternalDropGhost(ZoneItemViewModel sourceVm, Point screenPt)
+    /// 每次鼠标移动都会重调以跟随光标。
+    /// ponytail 2026-12-12: <paramref name="count"/> &gt; 1（多选一起搬）时名字后面
+    /// 跟一个「+N」，松手前就能看出这次不止拖了一个。</summary>
+    public void ShowExternalDropGhost(ZoneItemViewModel sourceVm, Point screenPt, int count = 1)
     {
         if (!AcceptsExternalDrop) return;
         var recv = CurrentReceiveZone();
@@ -4943,7 +4987,7 @@ public partial class ZoneWindow : Window
         var gName = (TextBlock)_extGhost.Children[1];
         gImg.Source = sourceVm.Icon;
         gImg.Width = gImg.Height = iconSize;
-        gName.Text = sourceVm.Name;
+        gName.Text = count > 1 ? $"{sourceVm.Name} +{count - 1}" : sourceVm.Name;
         gName.MaxWidth = Math.Max(32, _zone.GridSize * 0.9);
         Canvas.SetLeft(_extGhost, x);
         Canvas.SetTop(_extGhost, y);
@@ -4960,7 +5004,13 @@ public partial class ZoneWindow : Window
     /// 图标同规则找最近空格),加入当前显示的分区。返回 false = 无法接收,源窗口
     /// 继续走本地换位逻辑。</summary>
     public bool ReceiveExternalItem(ZoneItem raw, Point screenPt)
+        => ReceiveExternalItems(new[] { raw }, screenPt);
+
+    /// <summary>批量版（多选跨分区拖动）：第一个按悬停点落位，其余按阅读顺序补空格，
+    /// 不会在目标分区里叠成一摞。落点被占用的判定对自由排列的分区同样生效。</summary>
+    public bool ReceiveExternalItems(IReadOnlyList<ZoneItem> raws, Point screenPt)
     {
+        if (raws == null || raws.Count == 0) return false;
         var recv = CurrentReceiveZone();
         if (recv == null || !AcceptsExternalDrop) return false;
         // 锁定的快捷栏拒收（拖进来的图标会把条体撑长 = 改布局）。
@@ -4974,15 +5024,28 @@ public partial class ZoneWindow : Window
         {
             x = ZoneViewModel.SnapToGrid(local.X - ItemW / 2, gs);
             y = ZoneViewModel.SnapToGridY(local.Y - ItemH / 2, gs);
-            if (recv.Items.Any(i => i.Id != raw.Id && Math.Abs(i.X - x) < 1 && Math.Abs(i.Y - y) < 1))
-                (x, y) = ZoneLayout.FindFreeSpot(recv.Items.Where(i => i.Id != raw.Id), _zone.Width, _zone.Height, ItemW, ItemH);
         }
         else { x = local.X - ItemW / 2; y = local.Y - ItemH / 2; }
         x = Math.Clamp(x, 0, Math.Max(0, _zone.Width - ItemW));
         y = Math.Clamp(y, 0, Math.Max(0, _zone.Height - ItemH));
 
-        raw.X = x; raw.Y = y;
-        recv.Items.Add(raw);
+        // 目标分区里已有的图标 = 障碍。这批自己先排除（可能本来就在 recv 里），
+        // 之后每落一个就把它记进障碍表，后面的继续找空格。
+        var occupied = recv.Items.Where(i => !raws.Contains(i)).ToList();
+        for (int i = 0; i < raws.Count; i++)
+        {
+            var raw = raws[i];
+            double px = x, py = y;
+            // 第 1 个沿用原规则（吸附分区落点被占 → 换个空格；自由排列照丢照放），
+            // 第 2..N 个一律在落点周围就近找空格：不叠成一摞，也不飞到分区左上角。
+            if (i > 0 || (recv.SnapToGrid && occupied.Any(o => Math.Abs(o.X - px) < 1 && Math.Abs(o.Y - py) < 1)))
+                (px, py) = ZoneLayout.FindNearestFreeSpot(occupied, _zone.Width, _zone.Height, ItemW, ItemH, x, y);
+            px = Math.Clamp(px, 0, Math.Max(0, _zone.Width - ItemW));
+            py = Math.Clamp(py, 0, Math.Max(0, _zone.Height - ItemH));
+            raw.X = px; raw.Y = py;
+            recv.Items.Add(raw);
+            occupied.Add(raw);
+        }
         if (recv.DockMode)
         {
             // 拖进快捷栏 = 追加到末尾（不做方格落位），宽高跟着重算。

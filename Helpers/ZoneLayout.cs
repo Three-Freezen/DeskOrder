@@ -73,6 +73,52 @@ public static class ZoneLayout
     }
 
     /// <summary>
+    /// 找离 <paramref name="aroundX"/>/<paramref name="aroundY"/> 最近的空格（按隔了几格
+    /// 算曼哈顿距离，同距离取阅读序在前的那格）。
+    ///
+    /// ponytail 2026-12-12: 多选跨分区拖动时，第 2..N 个图标用这里找到的落点安家。
+    /// 用 <see cref="FindFreeSpot"/> 会退回整区扫描，一松手就有图标飞到分区左上角，
+    /// 看着像"没落在我放的地方"。整区都排满时仍退回 <see cref="FindFreeSpot"/> 的兜底位。
+    /// </summary>
+    public static (double X, double Y) FindNearestFreeSpot(IEnumerable<ZoneItem> items,
+        double zoneWidth, double zoneHeight, double itemW, double itemH,
+        double aroundX, double aroundY)
+    {
+        var list = items.ToList();
+        double pitchX = itemW + CellGap;
+        double pitchY = itemH + CellGap;
+        int cols = Math.Max(1, (int)Math.Ceiling((zoneWidth - Pad) / pitchX));
+        int rows = Math.Max(1, (int)Math.Ceiling((zoneHeight - Pad) / pitchY) + 1);
+
+        int c0 = (int)Math.Round((aroundX - Pad) / pitchX);
+        int r0 = (int)Math.Round((aroundY - Pad) / pitchY);
+
+        // 候选格一次列全，按「离落点几格（曼哈顿）」取最近的；行优先遍历，
+        // 同距离时先遇到的那个胜出 = 阅读序（先上后下、先左后右），
+        // 于是连着落几个图标就是挨着落点往下铺，不会飞到分区角落。
+        (double X, double Y)? best = null;
+        int bestDist = int.MaxValue;
+        for (int r = 0; r < rows; r++)
+        {
+            double y = Pad + r * pitchY;
+            if (y + itemH > zoneHeight) break;
+            for (int c = 0; c < cols; c++)
+            {
+                double x = Pad + c * pitchX;
+                if (x + itemW > zoneWidth) break;
+                int dist = Math.Abs(r - r0) + Math.Abs(c - c0);
+                if (dist >= bestDist) continue;
+                if (OverlapsAny(list, x, y, itemW, itemH)) continue;
+                best = (x, y);
+                bestDist = dist;
+            }
+        }
+
+        if (best is { } spot) return (spot.X, spot.Y);
+        return FindFreeSpot(list, zoneWidth, zoneHeight, itemW, itemH);
+    }
+
+    /// <summary>
     /// Re-packs a zone's items onto the current grid pitch in reading order. Idempotent,
     /// and only touches auto-arrange zones (free-form zones keep their manual layout).
     /// Returns true when any position changed.
