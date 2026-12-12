@@ -95,6 +95,11 @@ public partial class ZoneWindow : Window
     /// <summary>本次拖动要一起搬的那批图标（多选时 = 整个选中组，含被拖的那一个）。
     /// 拖动开始时定一次，跨分区提交时整组过去；单选 / 快捷栏拖动只有一个。</summary>
     private List<ZoneItemViewModel> _dragSelection = new();
+    /// <summary>多选拖动时整组跟手用的起点（成员数 &gt; 1 才填）：
+    /// 每个成员按「起点 + 同一位移」平移，相对布局不变。
+    /// ponytail 2026-12-12: 原来是只有被按住的那一个跟手，其余选中项钉在原地 ——
+    /// 拖 2 个出去时看着像"只消失了一个"。</summary>
+    private Dictionary<ZoneItemViewModel, Point>? _dragGroupStarts;
     private System.Windows.Shapes.Rectangle? _dropIndicator;
     private const double BarThickness = 3, BarLength = 80;
 
@@ -4132,6 +4137,9 @@ public partial class ZoneWindow : Window
             // ponytail 2026-12-12: 拖动开始时把「要一起搬的这批」定下来（拖动过程中
             // 选中集不会变），跨分区松手时整组过去 —— 原来只搬被按住的那一个。
             _dragSelection = CollectDragSelection(_dv);
+            _dragGroupStarts = _dragSelection.Count > 1
+                ? _dragSelection.ToDictionary(v => v, v => new Point(v.X, v.Y))
+                : null;
             // 锁定的快捷栏：图标不跟手（拖了就只是"划了一下"），透明/位置都不动。
             _de.Opacity = (IsDock && _zone.IsLocked) ? 1.0 : 0.7;
         }
@@ -4168,8 +4176,34 @@ public partial class ZoneWindow : Window
             DockDragFollow(d, e.GetPosition(ItemsHost));
             return;
         }
-        _dv.X = Math.Max(0, Math.Min(_is.X + d.X, _zone.Width - ItemW));
-        _dv.Y = Math.Max(0, Math.Min(_is.Y + d.Y, _zone.Height - ItemH));
+        if (_dragGroupStarts is { Count: > 1 } groupStarts)
+        {
+            // 多选：整组跟手。位移先按「整组不出界」夹一次，然后所有成员平移同一距离
+            // （相对布局保持不变），这样源分区里看得出是"一组"在跟着光标走。
+            double minX = double.MaxValue, minY = double.MaxValue;
+            double maxX = double.MinValue, maxY = double.MinValue;
+            foreach (var start in groupStarts.Values)
+            {
+                if (start.X < minX) minX = start.X;
+                if (start.Y < minY) minY = start.Y;
+                if (start.X > maxX) maxX = start.X;
+                if (start.Y > maxY) maxY = start.Y;
+            }
+            double dxMin = -minX, dxMax = Math.Max(0, _zone.Width - ItemW - maxX);
+            double dyMin = -minY, dyMax = Math.Max(0, _zone.Height - ItemH - maxY);
+            double dx = Math.Clamp(d.X, dxMin, Math.Max(dxMin, dxMax));
+            double dy = Math.Clamp(d.Y, dyMin, Math.Max(dyMin, dyMax));
+            foreach (var (vm, start) in groupStarts)
+            {
+                vm.X = start.X + dx;
+                vm.Y = start.Y + dy;
+            }
+        }
+        else
+        {
+            _dv.X = Math.Max(0, Math.Min(_is.X + d.X, _zone.Width - ItemW));
+            _dv.Y = Math.Max(0, Math.Min(_is.Y + d.Y, _zone.Height - ItemH));
+        }
 
         // SubFolder 命中检测(bounds-based,捕获/实时预览期间都稳定):命中 → 放大目标
         // 方框并隐藏换位指示器;未命中 → 复原放大并显示换位指示器。
@@ -4248,7 +4282,16 @@ public partial class ZoneWindow : Window
                     // 命中 SubFolder → 移入;否则普通换位/移动(次级文件夹图标与普通图标同规则)。
                     var overSub = FindSubfolderTarget(e.GetPosition(ItemsHost));
                     if (overSub != null && dv.Type != ItemType.SubFolder)
+                    {
                         MoveIntoSubfolder(dv, overSub);
+                        RestoreDragGroupPositions();   // 只有一个进了次级分区，其余成员回原位
+                    }
+                    else if (_dragGroupStarts is { Count: > 1 } groupStarts)
+                    {
+                        // 多选落在同一分区：整组各自落到当前格位（单图标那套"插入换位"
+                        // 对一组图标没有明确含义，见 CommitDragGroupPositions）。
+                        CommitDragGroupPositions(groupStarts);
+                    }
                     else if (_zone.SnapToGrid) ReorderItemInto(dv, dv.X, dv.Y);
                     else { _vm.MoveItem(dv.Id, dv.X, dv.Y, snapToGrid: false); _vm.RefreshMergedItems(); }
                 }
@@ -4268,6 +4311,7 @@ public partial class ZoneWindow : Window
         HideDropIndicator();
         ClearSubfolderDragScale();
         _dragSelection = new();
+        _dragGroupStarts = null;
     }
 
     /// <summary>
@@ -4291,6 +4335,8 @@ public partial class ZoneWindow : Window
         }
         HideDropIndicator();
         ClearSubfolderDragScale();
+        RestoreDragGroupPositions();
+        _dragGroupStarts = null;
         _dragSelection = new();
         if (IsDock)
         {
@@ -4342,6 +4388,38 @@ public partial class ZoneWindow : Window
         }
         _extTargetCached = result;
         return result;
+    }
+
+    /// <summary>多选拖动落在**同一个分区**里：整组各自落到当前格位（吸附分区按格吸附）。
+    ///
+    /// 单图标走的是 <see cref="ReorderItemInto"/> 的「插入换位」语义，对一组图标没有
+    /// 明确含义（谁跟谁换？），所以整组一律按落点摆放。
+    /// </summary>
+    void CommitDragGroupPositions(Dictionary<ZoneItemViewModel, Point> starts)
+    {
+        foreach (var (vm, _) in starts)
+        {
+            double x = Math.Clamp(vm.X, 0, Math.Max(0, _zone.Width - ItemW));
+            double y = Math.Clamp(vm.Y, 0, Math.Max(0, _zone.Height - ItemH));
+            if (_zone.SnapToGrid)
+            {
+                x = ZoneViewModel.SnapToGrid(x, _zone.GridSize);
+                y = ZoneViewModel.SnapToGridY(y, _zone.GridSize);
+            }
+            _vm.MoveItem(vm.Id, x, y, snapToGrid: false);
+        }
+        _vm.RefreshMergedItems();
+    }
+
+    /// <summary>把整组成员放回拖动开始时的位置（取消拖动 / 只有被按的那个离开了本分区时用）。</summary>
+    void RestoreDragGroupPositions()
+    {
+        if (_dragGroupStarts is not { } starts) return;
+        foreach (var (vm, start) in starts)
+        {
+            vm.X = start.X;
+            vm.Y = start.Y;
+        }
     }
 
     /// <summary>跨分区移动提交:把拖拽图标从其所属分区(合并时可能是子分区)移除,
