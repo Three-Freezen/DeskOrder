@@ -1019,6 +1019,8 @@
   "Plugin.Offline.Dns": "DNS lookup failed",
   "Plugin.Offline.Tls": "TLS certificate check failed",
   "Plugin.Offline.Network": "network request failed",
+  "Plugin.Network.DownloadHttp": "Could not download the package (HTTP {0})",
+  "Plugin.Network.InstallFailed": "Could not download the package ({0}). Check your network or proxy and retry, or open the download page in a browser and import the .dopkg locally.",
   "Plugin.InstallConfirm.Title": "Install plugin",
   "Plugin.InstallConfirm.Body": "About to install \"{0}\".\n\nType: {1}\nAuthor: {2}\nVersion: {3}\nSize: {4}\nSHA-256: {5}\nPermissions: {6}\n\n⚠ Community-made, not code-reviewed. Disabled after install.",
   "Plugin.InstallConfirm.UnknownAuthor": "(unknown publisher)",

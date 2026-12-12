@@ -1534,16 +1534,7 @@ public partial class PluginsPage : UserControl
         }
     }
 
-    /// <summary>把拉取 registry 的异常归成几类可读原因；识别不了就报「网络请求失败」。</summary>
-    static string DescribeOfflineReason(string? error)
-    {
-        if (string.IsNullOrWhiteSpace(error)) return Loc["Plugin.Offline.Network"];
-        bool Has(params string[] words)
-            => words.Any(word => error.Contains(word, StringComparison.OrdinalIgnoreCase));
-        if (Has("timed out", "timeout", "TaskCanceled", "超时")) return Loc["Plugin.Offline.Timeout"];
-        if (Has("resolve", "No such host", "Name or service", "DNS", "名称解析"))
-            return Loc["Plugin.Offline.Dns"];
-        if (Has("SSL", "TLS", "certificate", "证书")) return Loc["Plugin.Offline.Tls"];
-        return Loc["Plugin.Offline.Network"];
-    }
+    /// <summary>把拉取 registry 的异常归成几类可读原因；识别不了就报「网络请求失败」。
+    /// 口径与插件包安装失败共用 <see cref="NetworkErrorText"/>。</summary>
+    static string DescribeOfflineReason(string? error) => NetworkErrorText.Describe(error);
 }

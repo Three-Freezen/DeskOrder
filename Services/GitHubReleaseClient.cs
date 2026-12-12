@@ -556,63 +556,62 @@ public sealed class GitHubReleaseClient : IDisposable
 
     // ── HTTP 基础设施 ──
 
-    /// <summary>手动跟重定向：每一跳都先过 <paramref name="isAllowed"/> 再发请求。</summary>
+    /// <summary>手动跟重定向：每一跳都先过 <paramref name="isAllowed"/> 再发请求。
+    /// 每一跳的 GET 都按 <see cref="HttpRetry"/> 重试，避免 TLS 瞬断直接判「网络失败」。</summary>
     async Task<(HttpResponseMessage? Response, string? Error)> SendFollowRedirectsAsync(
         HttpRequestMessage request, Func<Uri, bool> isAllowed, CancellationToken ct)
     {
-        var current = request;
-        try
+        var uri = request.RequestUri!;
+        var method = request.Method;
+        var headers = request.Headers.Select(header => (header.Key, header.Value)).ToList();
+        for (var hop = 0; hop <= MaxRedirects; hop++)
         {
-            for (var hop = 0; hop <= MaxRedirects; hop++)
+            HttpResponseMessage response;
+            try
             {
-                HttpResponseMessage response;
-                try
+                // 每次尝试都新建请求消息（同一个消息不能重复发；GET 无正文，重建很便宜）。
+                response = await HttpRetry.RunAsync(async () =>
                 {
-                    response = await _http.SendAsync(current, HttpCompletionOption.ResponseHeadersRead, ct)
+                    var attempt = new HttpRequestMessage(method, uri);
+                    foreach (var (key, values) in headers)
+                        attempt.Headers.TryAddWithoutValidation(key, values);
+                    return await _http.SendAsync(attempt, HttpCompletionOption.ResponseHeadersRead, ct)
                         .ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-                {
-                    // HttpClient.Timeout 触发的取消：对用户是「网络超时」，不是用户取消。
-                    return (null, Loc["Plugin.GitHub.Error.Network"]);
-                }
-                catch (HttpRequestException)
-                {
-                    return (null, Loc["Plugin.GitHub.Error.Network"]);
-                }
-
-                if (!IsRedirect(response.StatusCode)) return (response, null);
-
-                var location = response.Headers.Location;
-                if (location == null) return (response, null);
-                Uri next;
-                try
-                {
-                    next = location.IsAbsoluteUri ? location : new Uri(current.RequestUri!, location);
-                }
-                catch
-                {
-                    response.Dispose();
-                    return (null, Loc["Plugin.GitHub.Error.Network"]);
-                }
-                response.Dispose();
-                if (!isAllowed(next))
-                    return (null, Loc.Get("Plugin.GitHub.Error.BadHost", next.Host));
-                if (hop == MaxRedirects)
-                    return (null, Loc["Plugin.GitHub.Error.Network"]);
-
-                if (!ReferenceEquals(current, request)) current.Dispose();
-                current = new HttpRequestMessage(HttpMethod.Get, next);
-                foreach (var header in request.Headers)
-                    current.Headers.TryAddWithoutValidation(header.Key, header.Value);
+                }, ct).ConfigureAwait(false);
             }
-            return (null, Loc["Plugin.GitHub.Error.Network"]);
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                // HttpClient.Timeout 触发的取消：对用户是「网络超时」，不是用户取消。
+                return (null, Loc["Plugin.GitHub.Error.Network"]);
+            }
+            catch (HttpRequestException)
+            {
+                return (null, Loc["Plugin.GitHub.Error.Network"]);
+            }
+
+            if (!IsRedirect(response.StatusCode)) return (response, null);
+
+            var location = response.Headers.Location;
+            if (location == null) return (response, null);
+            Uri next;
+            try
+            {
+                next = location.IsAbsoluteUri ? location : new Uri(uri, location);
+            }
+            catch
+            {
+                response.Dispose();
+                return (null, Loc["Plugin.GitHub.Error.Network"]);
+            }
+            response.Dispose();
+            if (!isAllowed(next))
+                return (null, Loc.Get("Plugin.GitHub.Error.BadHost", next.Host));
+            if (hop == MaxRedirects)
+                return (null, Loc["Plugin.GitHub.Error.Network"]);
+
+            uri = next;
         }
-        finally
-        {
-            // 最后一跳（如果已经换过）由这里释放；第一跳的 request 由调用方的 using 释放。
-            if (!ReferenceEquals(current, request)) current.Dispose();
-        }
+        return (null, Loc["Plugin.GitHub.Error.Network"]);
     }
 
     static bool IsRedirect(HttpStatusCode status)

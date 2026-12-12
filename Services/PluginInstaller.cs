@@ -85,12 +85,16 @@ public sealed class PluginInstaller
 
         try
         {
-            using var response = await Http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct)
-                .ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-            if (response.Content.Headers.ContentLength > MaxSignatureBytes) return null;
-            var text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-            return text.Length <= MaxSignatureBytes ? text : null;
+            // 签名文件很小，但同样会遇到 TLS 瞬断；跟着包下载一起重试几次。
+            return await HttpRetry.RunAsync(async () =>
+            {
+                using var response = await Http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct)
+                    .ConfigureAwait(false);
+                response.EnsureSuccessStatusCode();
+                if (response.Content.Headers.ContentLength > MaxSignatureBytes) return (string?)null;
+                var text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                return text.Length <= MaxSignatureBytes ? text : null;
+            }, ct).ConfigureAwait(false);
         }
         catch
         {
@@ -144,28 +148,9 @@ public sealed class PluginInstaller
         var partPath = Path.Combine(PluginPaths.CacheDir, $"{tempName}.part");
         try
         {
-            using var response = await Http.GetAsync(entry.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct)
-                .ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-            if (response.Content.Headers.ContentLength > PluginPackages.MaxPackageBytes)
-                return new PluginInstallResult { Error = "package is larger than 50 MB" };
-
-            await using (var input = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
-            await using (var output = File.Create(partPath))
-            {
-                var buffer = new byte[81920];
-                long total = 0;
-                long? length = response.Content.Headers.ContentLength;
-                int read;
-                while ((read = await input.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
-                {
-                    total += read;
-                    if (total > PluginPackages.MaxPackageBytes)
-                        return new PluginInstallResult { Error = "package is larger than 50 MB" };
-                    await output.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
-                    if (length is > 0) progress?.Report((double)total / length.Value);
-                }
-            }
+            var downloadError = await DownloadPackageAsync(entry, partPath, progress, ct).ConfigureAwait(false);
+            if (downloadError != null)
+                return new PluginInstallResult { Error = downloadError };
 
             var actual = PluginPackages.Sha256OfFile(partPath);
             if (!string.Equals(actual, entry.Sha256.Trim(), StringComparison.OrdinalIgnoreCase))
@@ -190,6 +175,16 @@ public sealed class PluginInstaller
         {
             return new PluginInstallResult { Error = "cancelled" };
         }
+        catch (Exception ex) when (HttpRetry.IsTransient(ex, ct))
+        {
+            // 重试完仍然失败：不把 .NET 的英文 SSL 异常直接甩给用户，给可操作的原因 + 兜底路径。
+            System.Diagnostics.Debug.WriteLine(
+                $"[PluginInstaller] market download {entry.Id} failed: {HttpRetry.Describe(ex)}");
+            return new PluginInstallResult
+            {
+                Error = Loc.Get("Plugin.Network.InstallFailed", NetworkErrorText.Describe(ex.Message))
+            };
+        }
         catch (Exception ex)
         {
             return new PluginInstallResult { Error = ex.Message };
@@ -199,6 +194,53 @@ public sealed class PluginInstaller
             try { if (File.Exists(partPath)) File.Delete(partPath); } catch { }
         }
     }
+
+    /// <summary>
+    /// 下载插件包到临时文件。TLS 握手 EOF / 连接重置 / 超时按 <see cref="HttpRetry"/> 重试；
+    /// 返回 null = 已下载完，非 null = 给用户看的错误文案（HTTP 状态、体积超限）。
+    /// 网络类异常留给调用方统一包装成可操作提示。
+    /// </summary>
+    static async Task<string?> DownloadPackageAsync(PluginCatalogEntry entry, string partPath,
+        IProgress<double>? progress, CancellationToken ct)
+    {
+        return await HttpRetry.RunAsync(async () =>
+        {
+            // 上一次尝试可能留下半截文件；重试从零开始，进度条也回到 0。
+            try { if (File.Exists(partPath)) File.Delete(partPath); } catch { }
+            progress?.Report(0);
+
+            using var response = await Http.GetAsync(entry.DownloadUrl,
+                HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+                return Loc.Get("Plugin.Network.DownloadHttp", (int)response.StatusCode);
+            if (response.Content.Headers.ContentLength > PluginPackages.MaxPackageBytes)
+                return "package is larger than 50 MB";
+
+            await using (var input = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
+            await using (var output = File.Create(partPath))
+            {
+                var buffer = new byte[81920];
+                long total = 0;
+                long? length = response.Content.Headers.ContentLength;
+                int read;
+                while ((read = await input.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+                {
+                    total += read;
+                    if (total > PluginPackages.MaxPackageBytes)
+                        return "package is larger than 50 MB";
+                    await output.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
+                    if (length is > 0) progress?.Report((double)total / length.Value);
+                }
+            }
+            return (string?)null;
+        }, ct).ConfigureAwait(false);
+    }
+
+#if DEBUG
+    /// <summary>自测台专用：直接走「市场包下载」这条路径（含 HTTP 重试），不做 manifest 校验。</summary>
+    internal static Task<string?> DebugDownloadForLabAsync(string url, string destinationPath, CancellationToken ct)
+        => DownloadPackageAsync(new PluginCatalogEntry { DownloadUrl = url }, destinationPath, null, ct);
+#endif
 
     public Task<PluginInstallResult> InstallFromFileAsync(string path)
         => Task.Run(() => InstallFromFileCore(path));

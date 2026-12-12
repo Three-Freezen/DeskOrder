@@ -89,12 +89,16 @@ public sealed class PluginCatalogService
 
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, RegistryUrl);
-            if (hasCache && !string.IsNullOrEmpty(meta.Etag))
-                request.Headers.TryAddWithoutValidation("If-None-Match", meta.Etag);
-
-            using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct)
-                .ConfigureAwait(false);
+            // registry 拉取同样会遇到 TLS 瞬断（GitHub 走的代理链路抖动）；先重试几次，
+            // 全部失败才落到下面的「离线缓存」分支，避免市场页无谓地退化成离线态。
+            using var response = await HttpRetry.RunAsync(async () =>
+            {
+                var request = new HttpRequestMessage(HttpMethod.Get, RegistryUrl);
+                if (hasCache && !string.IsNullOrEmpty(meta.Etag))
+                    request.Headers.TryAddWithoutValidation("If-None-Match", meta.Etag);
+                return await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct)
+                    .ConfigureAwait(false);
+            }, ct, attempts: 3).ConfigureAwait(false);
 
             if (response.StatusCode == HttpStatusCode.NotModified && hasCache)
             {
