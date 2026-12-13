@@ -10,17 +10,17 @@ DeskOrder reorganizes your desktop with "zones": drag files, folders and shortcu
 
 ## Screenshots
 
-![Desktop panorama: zones, tiles and widgets on one screen](images/hero.png)
+![Desktop panorama: zones, tiles and widgets on one screen](../website/assets/hero.webp)
 
-![Zone close-up: subfolder flyout](images/zones.png)
+![Zone close-up: subfolder flyout](../website/assets/zones.webp)
 
-![Tile mode: a large icon with liquid glass, double-click to launch](images/tiles.png)
+![Tile mode: a large icon with liquid glass, double-click to launch](../website/assets/tiles.webp)
 
-![Clock, calendar and sticky note widgets](images/widgets.png)
+![Clock, calendar and sticky note widgets](../website/assets/widgets.webp)
 
-![Quick panel: zone cards, system items and search in one place](images/panel.png)
+![Quick panel: zone cards, system items and search in one place](../website/assets/panel.webp)
 
-![Management window: zones, widgets and settings in one place](images/manager.png)
+![Management window: zones, widgets and settings in one place](../website/assets/manager.png)
 
 ## Features
 

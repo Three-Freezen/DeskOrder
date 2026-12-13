@@ -12,17 +12,17 @@ DeskOrder 用"分区"重新整理你的桌面：把文件、文件夹、快捷�
 
 ## 软件截图
 
-![桌面全景：分区、磁贴、挂件同屏](images/hero.png)
+![桌面全景：分区、磁贴、挂件同屏](../website/assets/hero.webp)
 
-![分区特写：子文件夹悬浮展开](images/zones.png)
+![分区特写：子文件夹悬浮展开](../website/assets/zones.webp)
 
-![磁贴模式：大图标加液态玻璃，双击直达](images/tiles.png)
+![磁贴模式：大图标加液态玻璃，双击直达](../website/assets/tiles.webp)
 
-![时钟、日历、便签挂件](images/widgets.png)
+![时钟、日历、便签挂件](../website/assets/widgets.webp)
 
-![快捷面板：分区卡片、系统项目和搜索收在一处](images/panel.png)
+![快捷面板：分区卡片、系统项目和搜索收在一处](../website/assets/panel.webp)
 
-![管理窗口：分区、组件和设置集中管理](images/manager.png)
+![管理窗口：分区、组件和设置集中管理](../website/assets/manager.png)
 
 ## 功能特色
 
