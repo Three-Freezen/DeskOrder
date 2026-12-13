@@ -57,3 +57,7 @@ DeskOrder 用"分区"重新整理你的桌面：把文件、文件夹、快捷�
 
 - GitHub 开源仓库：<https://github.com/Three-Freezen/DeskOrder>
 - 官网：<https://three-freezen.github.io/DeskOrder/>
+
+---
+
+> **图片版权说明**：本项目展示图片（桌面与界面截图）中出现的图标、壁纸、字体等素材，版权均归原作者所有；如有侵权，请在 [Issues](https://github.com/Three-Freezen/DeskOrder/issues) 页面提出。

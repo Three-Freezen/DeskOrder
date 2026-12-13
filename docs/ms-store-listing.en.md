@@ -55,3 +55,7 @@ Zones live on the desktop layer and never cover app windows; system tray, auto-s
 
 - GitHub repository: <https://github.com/Three-Freezen/DeskOrder>
 - Website: <https://three-freezen.github.io/DeskOrder/>
+
+---
+
+> **Image credits**: all icons, wallpapers, fonts and other assets shown in this project's screenshots remain the property of their respective owners. If any of them infringes your rights, please open an issue on the [Issues](https://github.com/Three-Freezen/DeskOrder/issues) page.

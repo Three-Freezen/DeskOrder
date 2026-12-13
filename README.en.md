@@ -122,3 +122,7 @@ Release notes: [Releases](https://github.com/Three-Freezen/DeskOrder/releases).
 [Apache License 2.0](LICENSE) · Three-Freeze
 
 Apache-2.0 applies from v1.0.19; earlier releases were MIT.
+
+---
+
+> **Image credits**: all icons, wallpapers, fonts and other assets shown in this project's screenshots remain the property of their respective owners. If any of them infringes your rights, please open an issue on the [Issues](https://github.com/Three-Freezen/DeskOrder/issues) page.

@@ -122,3 +122,7 @@ irm https://github.com/Three-Freezen/DeskOrder/releases/latest/download/DeskOrde
 [Apache License 2.0](LICENSE) · Three-Freeze
 
 自 v1.0.19 起采用 Apache-2.0；更早版本为 MIT。
+
+---
+
+> **图片版权说明**：本项目展示图片（桌面与界面截图）中出现的图标、壁纸、字体等素材，版权均归原作者所有；如有侵权，请在 [Issues](https://github.com/Three-Freezen/DeskOrder/issues) 页面提出。
