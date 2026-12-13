@@ -1731,12 +1731,12 @@ public partial class PropertyPanel : UserControl
         bf.Children.Add(MakeTextRow(_loc["ZoneProp.BorderThickness"], z.BorderThickness.ToString("0.0", CultureInfo.InvariantCulture),
             v => { if (double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var d)) { z.BorderThickness = d; Save(z); } }));
         bf.Children.Add(MakeColorRow(_loc["ZoneProp.BorderColor"], z.BorderColor,
-            v => { z.BorderColor = v; Save(z); }));
+            v => { z.BorderColor = v; Save(z); }, () => z.BorderColor));
         bf.Children.Add(MakeSliderRow(_loc["ZoneProp.BorderOpacity"], 0, 100, 5,
             ParsePercent(z.BorderColor, 25),
             p => { z.BorderColor = SetPercent(z.BorderColor, p, "FFFFFF"); Save(z); }));
         bf.Children.Add(MakeColorRow(_loc["ZoneProp.FillColor"], z.FillColor,
-            v => { z.FillColor = v; Save(z); }));
+            v => { z.FillColor = v; Save(z); }, () => z.FillColor));
         bf.Children.Add(MakeSliderRow(_loc["ZoneProp.FillOpacity"], 0, 100, 5,
             ParsePercent(z.FillColor, 8),
             p => { z.FillColor = SetPercent(z.FillColor, p, "000000"); Save(z); }));
@@ -1909,12 +1909,12 @@ public partial class PropertyPanel : UserControl
         bf.Children.Add(MakeTextRow(_loc["ZoneProp.BorderThickness"], z.BorderThickness.ToString("0.0", CultureInfo.InvariantCulture),
             v => { if (double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var d)) { z.BorderThickness = d; Save(z); } }));
         bf.Children.Add(MakeColorRow(_loc["ZoneProp.BorderColor"], z.BorderColor,
-            v => { z.BorderColor = v; Save(z); }));
+            v => { z.BorderColor = v; Save(z); }, () => z.BorderColor));
         bf.Children.Add(MakeSliderRow(_loc["ZoneProp.BorderOpacity"], 0, 100, 5,
             ParsePercent(z.BorderColor, 25),
             p => { z.BorderColor = SetPercent(z.BorderColor, p, "FFFFFF"); Save(z); }));
         bf.Children.Add(MakeColorRow(_loc["ZoneProp.FillColor"], z.FillColor,
-            v => { z.FillColor = v; Save(z); }));
+            v => { z.FillColor = v; Save(z); }, () => z.FillColor));
         bf.Children.Add(MakeSliderRow(_loc["ZoneProp.FillOpacity"], 0, 100, 5,
             ParsePercent(z.FillColor, 8),
             p => { z.FillColor = SetPercent(z.FillColor, p, "000000"); Save(z); }));
@@ -2385,7 +2385,7 @@ public partial class PropertyPanel : UserControl
             v => { gs.TitleBarFillIndependent = v; z.TitleBarFillIndependent = v; SaveGroup(); });
         tb.Children.Add(titleBarIndependentCb);
         tb.Children.Add(MakeColorRow(_loc["ZoneProp.TitleBarColor"], gs.TitleBarFillColor,
-            v => { gs.TitleBarFillColor = v; SaveGroup(); }));
+            v => { gs.TitleBarFillColor = v; SaveGroup(); }, () => gs.TitleBarFillColor));
         tb.Children.Add(MakeSliderRow(_loc["ZoneProp.TitleBarOpacity"], 0, 100, 5,
             ParsePercent(gs.TitleBarFillColor, 6),
             p => { gs.TitleBarFillColor = SetPercent(gs.TitleBarFillColor, p, "FFFFFF"); SaveGroup(); }));
@@ -2403,12 +2403,12 @@ public partial class PropertyPanel : UserControl
         bf.Children.Add(MakeTextRow(_loc["ZoneProp.BorderThickness"], gs.BorderThickness.ToString("0.0", CultureInfo.InvariantCulture),
             v => { if (double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var d)) { gs.BorderThickness = d; SaveGroup(); } }));
         bf.Children.Add(MakeColorRow(_loc["ZoneProp.BorderColor"], gs.BorderColor,
-            v => { gs.BorderColor = v; SaveGroup(); }));
+            v => { gs.BorderColor = v; SaveGroup(); }, () => gs.BorderColor));
         bf.Children.Add(MakeSliderRow(_loc["ZoneProp.BorderOpacity"], 0, 100, 5,
             ParsePercent(gs.BorderColor, 25),
             p => { gs.BorderColor = SetPercent(gs.BorderColor, p, "FFFFFF"); SaveGroup(); }));
         var fillColorRow = MakeColorRow(_loc["ZoneProp.FillColor"], gs.FillColor,
-            v => { gs.FillColor = v; SaveGroup(); });
+            v => { gs.FillColor = v; SaveGroup(); }, () => gs.FillColor);
         bf.Children.Add(fillColorRow);
         var fillOpacityRow = MakeSliderRow(_loc["ZoneProp.FillOpacity"], 0, 100, 5,
             ParsePercent(gs.FillColor, 8),
@@ -3132,17 +3132,17 @@ public partial class PropertyPanel : UserControl
         bf.Children.Add(MakeTextRow(_loc["ZoneProp.BorderThickness"], c.BorderThickness.ToString("0.0", CultureInfo.InvariantCulture),
             v => { if (double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var d)) { c.BorderThickness = d; Save(c); } }));
         bf.Children.Add(MakeColorRow(_loc["ZoneProp.BorderColor"], c.BorderColor,
-            v => { c.BorderColor = v; Save(c); }));
+            v => { c.BorderColor = v; Save(c); }, () => c.BorderColor));
         bf.Children.Add(MakeSliderRow(_loc["ZoneProp.BorderOpacity"], 0, 100, 5,
             ParsePercent(c.BorderColor, 25),
             p => { c.BorderColor = SetPercent(c.BorderColor, p, "FFFFFF"); Save(c); }));
         bf.Children.Add(MakeColorRow(_loc["ClockProp.DigitalFill"], c.DigitalFillColor,
-            v => { c.DigitalFillColor = v; Save(c); }));
+            v => { c.DigitalFillColor = v; Save(c); }, () => c.DigitalFillColor));
         bf.Children.Add(MakeSliderRow(_loc["ClockProp.DigitalFillOpacity"], 0, 100, 5,
             ParsePercent(c.DigitalFillColor, 8),
             p => { c.DigitalFillColor = SetPercent(c.DigitalFillColor, p, "000000"); Save(c); }));
         bf.Children.Add(MakeColorRow(_loc["ClockProp.AnalogFill"], c.AnalogFillColor,
-            v => { c.AnalogFillColor = v; Save(c); }));
+            v => { c.AnalogFillColor = v; Save(c); }, () => c.AnalogFillColor));
         bf.Children.Add(MakeSliderRow(_loc["ClockProp.AnalogFillOpacity"], 0, 100, 5,
             ParsePercent(c.AnalogFillColor, 8),
             p => { c.AnalogFillColor = SetPercent(c.AnalogFillColor, p, "000000"); Save(c); }));
@@ -3200,12 +3200,12 @@ public partial class PropertyPanel : UserControl
         // 主体内容 — 固定色 + 透明度；秒针单独设置（秒针不随主体内容颜色）。
         var bodyContent = MakeSection(_loc["ZoneProp.Section.BodyContent"]);
         bodyContent.Children.Add(MakeColorRow(_loc["ZoneProp.BodyContentColor"], c.TextColor,
-            v => { c.TextColor = v; Save(c); }));
+            v => { c.TextColor = v; Save(c); }, () => c.TextColor));
         bodyContent.Children.Add(MakeSliderRow(_loc["ZoneProp.BodyContentOpacity"], 0, 100, 5,
             ParsePercent(c.TextColor, 100),
             p => { c.TextColor = SetPercent(c.TextColor, p, "FFFFFF"); Save(c); }));
         bodyContent.Children.Add(MakeColorRow(_loc["ZoneProp.SecondHandColor"], c.SecondHandColor,
-            v => { c.SecondHandColor = v; Save(c); }));
+            v => { c.SecondHandColor = v; Save(c); }, () => c.SecondHandColor));
         bodyContent.Children.Add(MakeSliderRow(_loc["ZoneProp.SecondHandOpacity"], 0, 100, 5,
             ParsePercent(c.SecondHandColor, 100),
             p => { c.SecondHandColor = SetPercent(c.SecondHandColor, p, "FF6666"); Save(c); }));
@@ -3278,12 +3278,12 @@ public partial class PropertyPanel : UserControl
         bf.Children.Add(MakeTextRow(_loc["ZoneProp.BorderThickness"], cal.BorderThickness.ToString("0.0", CultureInfo.InvariantCulture),
             v => { if (double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var d)) { cal.BorderThickness = d; Save(cal); } }));
         bf.Children.Add(MakeColorRow(_loc["ZoneProp.BorderColor"], cal.BorderColor,
-            v => { cal.BorderColor = v; Save(cal); }));
+            v => { cal.BorderColor = v; Save(cal); }, () => cal.BorderColor));
         bf.Children.Add(MakeSliderRow(_loc["ZoneProp.BorderOpacity"], 0, 100, 5,
             ParsePercent(cal.BorderColor, 25),
             p => { cal.BorderColor = SetPercent(cal.BorderColor, p, "FFFFFF"); Save(cal); }));
         bf.Children.Add(MakeColorRow(_loc["ZoneProp.FillColor"], cal.FillColor,
-            v => { cal.FillColor = v; Save(cal); }));
+            v => { cal.FillColor = v; Save(cal); }, () => cal.FillColor));
         bf.Children.Add(MakeSliderRow(_loc["ZoneProp.FillOpacity"], 0, 100, 5,
             ParsePercent(cal.FillColor, 8),
             p => { cal.FillColor = SetPercent(cal.FillColor, p, "000000"); Save(cal); }));
@@ -3423,12 +3423,12 @@ public partial class PropertyPanel : UserControl
                 { media.BorderThickness = d; Save(media); }
             }));
         bf.Children.Add(MakeColorRow(_loc["ZoneProp.BorderColor"], media.BorderColor,
-            v => { media.BorderColor = v; Save(media); }));
+            v => { media.BorderColor = v; Save(media); }, () => media.BorderColor));
         bf.Children.Add(MakeSliderRow(_loc["ZoneProp.BorderOpacity"], 0, 100, 5,
             ParsePercent(media.BorderColor, 25),
             p => { media.BorderColor = SetPercent(media.BorderColor, p, "FFFFFF"); Save(media); }));
         bf.Children.Add(MakeColorRow(_loc["ZoneProp.FillColor"], media.FillColor,
-            v => { media.FillColor = v; Save(media); }));
+            v => { media.FillColor = v; Save(media); }, () => media.FillColor));
         bf.Children.Add(MakeSliderRow(_loc["ZoneProp.FillOpacity"], 0, 100, 5,
             ParsePercent(media.FillColor, 8),
             p => { media.FillColor = SetPercent(media.FillColor, p, "000000"); Save(media); }));
@@ -3477,7 +3477,7 @@ public partial class PropertyPanel : UserControl
         // 主体内容
         var bodyContent = MakeSection(_loc["ZoneProp.Section.BodyContent"]);
         bodyContent.Children.Add(MakeColorRow(_loc["ZoneProp.BodyContentColor"], media.TextColor,
-            v => { media.TextColor = v; Save(media); }));
+            v => { media.TextColor = v; Save(media); }, () => media.TextColor));
         bodyContent.Children.Add(MakeSliderRow(_loc["ZoneProp.BodyContentOpacity"], 0, 100, 5,
             ParsePercent(media.TextColor, 100),
             p => { media.TextColor = SetPercent(media.TextColor, p, "FFFFFF"); Save(media); }));
@@ -3490,7 +3490,7 @@ public partial class PropertyPanel : UserControl
         {
             // 分割线不再跟着主体内容色走：独立颜色 + 独立透明度（只存在于律动条形态）
             bodyContent.Children.Add(MakeColorRow(_loc["MediaProp.DividerColor"], media.DividerColor,
-                v => { media.DividerColor = v; Save(media); }));
+                v => { media.DividerColor = v; Save(media); }, () => media.DividerColor));
             bodyContent.Children.Add(MakeSliderRow(_loc["MediaProp.DividerOpacity"], 0, 100, 5,
                 ParsePercent(media.DividerColor, 24),
                 p => { media.DividerColor = SetPercent(media.DividerColor, p, "FFFFFF"); Save(media); }));
@@ -3946,7 +3946,7 @@ public partial class PropertyPanel : UserControl
                 }
             }));
         text.Children.Add(MakeColorRow(_loc["NoteProp.TextColor"], note.TextColor,
-            v => { note.TextColor = v; Save(note); }));
+            v => { note.TextColor = v; Save(note); }, () => note.TextColor));
         text.Children.Add(MakeSliderRow(_loc["NoteProp.TextOpacity"], 0, 100, 5,
             ParsePercent(note.TextColor, 100),
             p => { note.TextColor = SetPercent(note.TextColor, p, "E0E0E0"); Save(note); }));
@@ -3957,7 +3957,7 @@ public partial class PropertyPanel : UserControl
         tb.Children.Add(MakeCheckRow(_loc["ZoneProp.TitleBarFillIndependent"], note.TitleBarFillIndependent,
             v => { note.TitleBarFillIndependent = v; Save(note); }));
         tb.Children.Add(MakeColorRow(_loc["ZoneProp.TitleBarColor"], note.TitleBarFillColor,
-            v => { note.TitleBarFillColor = v; Save(note); }));
+            v => { note.TitleBarFillColor = v; Save(note); }, () => note.TitleBarFillColor));
         tb.Children.Add(MakeSliderRow(_loc["ZoneProp.TitleBarOpacity"], 0, 100, 5,
             ParsePercent(note.TitleBarFillColor, 6),
             p => { note.TitleBarFillColor = SetPercent(note.TitleBarFillColor, p, "FFFFFF"); Save(note); }));
@@ -3974,12 +3974,12 @@ public partial class PropertyPanel : UserControl
         bf.Children.Add(MakeTextRow(_loc["ZoneProp.BorderThickness"], note.BorderThickness.ToString("0.0", CultureInfo.InvariantCulture),
             v => { if (double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var d)) { note.BorderThickness = d; Save(note); } }));
         bf.Children.Add(MakeColorRow(_loc["ZoneProp.BorderColor"], note.BorderColor,
-            v => { note.BorderColor = v; Save(note); }));
+            v => { note.BorderColor = v; Save(note); }, () => note.BorderColor));
         bf.Children.Add(MakeSliderRow(_loc["ZoneProp.BorderOpacity"], 0, 100, 5,
             ParsePercent(note.BorderColor, 25),
             p => { note.BorderColor = SetPercent(note.BorderColor, p, "FFFFFF"); Save(note); }));
         bf.Children.Add(MakeColorRow(_loc["ZoneProp.FillColor"], note.FillColor,
-            v => { note.FillColor = v; Save(note); }));
+            v => { note.FillColor = v; Save(note); }, () => note.FillColor));
         bf.Children.Add(MakeSliderRow(_loc["ZoneProp.FillOpacity"], 0, 100, 5,
             ParsePercent(note.FillColor, 8),
             p => { note.FillColor = SetPercent(note.FillColor, p, "000000"); Save(note); }));
@@ -4067,7 +4067,7 @@ public partial class PropertyPanel : UserControl
         tb.Children.Add(MakeCheckRow(_loc["ZoneProp.TitleBarFillIndependent"], p.PanelTitleBarFillIndependent,
             v => { p.PanelTitleBarFillIndependent = v; Save(p); }));
         tb.Children.Add(MakeColorRow(_loc["ZoneProp.TitleBarColor"], p.PanelTitleBarFillColor,
-            v => { p.PanelTitleBarFillColor = v; Save(p); }));
+            v => { p.PanelTitleBarFillColor = v; Save(p); }, () => p.PanelTitleBarFillColor));
         tb.Children.Add(MakeSliderRow(_loc["ZoneProp.TitleBarOpacity"], 0, 100, 5,
             ParsePercent(p.PanelTitleBarFillColor, 6),
             pct => { p.PanelTitleBarFillColor = SetPercent(p.PanelTitleBarFillColor, pct, "FFFFFF"); Save(p); }));
@@ -4083,12 +4083,12 @@ public partial class PropertyPanel : UserControl
         bf.Children.Add(MakeTextRow(_loc["ZoneProp.BorderThickness"], p.PanelBorderThickness.ToString("0.0", CultureInfo.InvariantCulture),
             v => { if (double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var d)) { p.PanelBorderThickness = d; Save(p); } }));
         bf.Children.Add(MakeColorRow(_loc["ZoneProp.BorderColor"], p.PanelBorderColor,
-            v => { p.PanelBorderColor = v; Save(p); }));
+            v => { p.PanelBorderColor = v; Save(p); }, () => p.PanelBorderColor));
         bf.Children.Add(MakeSliderRow(_loc["ZoneProp.BorderOpacity"], 0, 100, 5,
             ParsePercent(p.PanelBorderColor, 25),
             pct => { p.PanelBorderColor = SetPercent(p.PanelBorderColor, pct, "FFFFFF"); Save(p); }));
         bf.Children.Add(MakeColorRow(_loc["ZoneProp.FillColor"], p.PanelFillColor,
-            v => { p.PanelFillColor = v; Save(p); }));
+            v => { p.PanelFillColor = v; Save(p); }, () => p.PanelFillColor));
         bf.Children.Add(MakeSliderRow(_loc["ZoneProp.FillOpacity"], 0, 100, 5,
             ParsePercent(p.PanelFillColor, 8),
             pct => { p.PanelFillColor = SetPercent(p.PanelFillColor, pct, "000000"); Save(p); }));
@@ -4278,12 +4278,12 @@ public partial class PropertyPanel : UserControl
 
         var bf = MakeSection(_loc["ZoneProp.Section.BorderFill"]);
         bf.Children.Add(MakeColorRow(_loc["ZoneProp.FillColor"], widget.FillColor,
-            v => { widget.FillColor = v; Save(widget); }));
+            v => { widget.FillColor = v; Save(widget); }, () => widget.FillColor));
         bf.Children.Add(MakeSliderRow(_loc["ZoneProp.FillOpacity"], 0, 100, 5,
             ParsePercent(widget.FillColor, 3),
             p => { widget.FillColor = SetPercent(widget.FillColor, p, "000000"); Save(widget); }));
         bf.Children.Add(MakeColorRow(_loc["ZoneProp.BorderColor"], widget.BorderColor,
-            v => { widget.BorderColor = v; Save(widget); }));
+            v => { widget.BorderColor = v; Save(widget); }, () => widget.BorderColor));
         bf.Children.Add(MakeSliderRow(_loc["ZoneProp.BorderOpacity"], 0, 100, 5,
             ParsePercent(widget.BorderColor, 25),
             p => { widget.BorderColor = SetPercent(widget.BorderColor, p, "FFFFFF"); Save(widget); }));
@@ -4501,7 +4501,9 @@ public partial class PropertyPanel : UserControl
         HookDpChange(ColorSwatchButton.CurrentColorProperty, typeof(ColorSwatchButton), swatch,
             () =>
             {
-                bar.IconColor = MergeAlphaIntoPick(swatch.CurrentColor, ref current);
+                var merged = MergeAlphaIntoPick(swatch.CurrentColor, current);
+                current = merged;
+                bar.IconColor = merged;
                 Save(bar);
             });
         var follow = MakeSideButton(_loc["ZoneBay.Prop.FollowZone"], _ =>
@@ -4868,7 +4870,9 @@ public partial class PropertyPanel : UserControl
         return grid;
     }
 
-    Grid MakeColorRow(string label, string value, Action<string> onChange)
+    /// <param name="readCurrent">这一行背后模型字段的**实时**读值。成对的透明度滑块改的是
+    /// 同一个字段（alpha），如果不实时读，拖完滑块再选颜色会拿建行时的旧 alpha 覆盖回去。</param>
+    Grid MakeColorRow(string label, string value, Action<string> onChange, Func<string>? readCurrent = null)
     {
         // ponytail 2026-08-25: 小方框从第二行 → 与文字同行（横向）。
         // 文字 11pt ≈ 14px 高，中间 ≈ y=7；ColorSwatchButton 24x24。
@@ -4885,8 +4889,8 @@ public partial class PropertyPanel : UserControl
             VerticalAlignment = VerticalAlignment.Top,
             Margin = new Thickness(0, 0, 8, 0),
         });
-        // ponytail 2026-12-13: current 记住这一行上一次生效的颜色串 —— 选颜色时
-        // MergeAlphaIntoPick 拿它保留透明度（色板/拾色器只给 RGB，见那个方法）。
+        // ponytail 2026-12-13: 选颜色时保留透明度（见 MergeAlphaIntoPick）。alpha 优先取
+        // readCurrent 的实时值 —— 拖过透明度滑块之后，建行时那份已经过期了。
         string current = value ?? "";
         var swatch = new ColorSwatchButton
         {
@@ -4897,7 +4901,12 @@ public partial class PropertyPanel : UserControl
         // ponytail: ColorSwatchButton doesn't expose a CLR change event; subscribe via
         // DependencyPropertyDescriptor so popup swatch clicks fire our callback.
         HookDpChange(ColorSwatchButton.CurrentColorProperty, typeof(ColorSwatchButton), swatch,
-            () => onChange(MergeAlphaIntoPick(swatch.CurrentColor, ref current)));
+            () =>
+            {
+                var merged = MergeAlphaIntoPick(swatch.CurrentColor, readCurrent?.Invoke() ?? current);
+                if (readCurrent == null) current = merged;
+                onChange(merged);
+            });
         Grid.SetColumn(swatch, 1);
         grid.Children.Add(swatch);
         return grid;
@@ -5058,7 +5067,7 @@ public partial class PropertyPanel : UserControl
     {
         var sec = MakeSection(_loc["ZoneProp.Section.BodyContent"]);
         var colorRow = MakeColorRow(_loc["ZoneProp.BodyContentColor"], getColor(),
-            v => { setColor(v); save(); });
+            v => { setColor(v); save(); }, () => getColor());
         sec.Children.Add(colorRow);
         var opacityRow = MakeSliderRow(_loc["ZoneProp.BodyContentOpacity"], 0, 100, 5,
             ParsePercent(getColor(), 100),
@@ -5603,21 +5612,19 @@ public partial class PropertyPanel : UserControl
     /// 例外：8 位串（<c>#AARRGGBB</c>）说明调用方明确指定了透明度（色板的「透明」预设
     /// 就是 <c>#00FFFFFF</c>），原样采用。
     /// </summary>
-    static string MergeAlphaIntoPick(string? picked, ref string current)
+    static string MergeAlphaIntoPick(string? picked, string? current)
     {
         var p = (picked ?? "").Trim();
-        if (p.Length == 0) { current = p; return p; }         // 空串 = 跟随 / 清除，原样透传
+        if (p.Length == 0) return p;                          // 空串 = 跟随 / 清除，原样透传
 
         var parts = SplitHexColor(p);
-        if (parts is not { } c) { current = p; return p; }     // "Transparent" 之类字面量，别动
+        if (parts is not { } c) return p;                     // "Transparent" 之类字面量，别动
 
         var body = p.StartsWith("#", StringComparison.Ordinal) ? p.Substring(1) : p;
         int alpha = body.Length == 8
             ? c.Alpha                                          // 明确带了 alpha，尊重
             : SplitHexColor(current)?.Alpha ?? 255;            // 只给了色相 → 沿用原来的 alpha
-        var merged = $"#{alpha:X2}{c.Rgb}";
-        current = merged;
-        return merged;
+        return $"#{alpha:X2}{c.Rgb}";
     }
 
     // ── Secondary window openers ──
