@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DeskOrder 秩序桌面 — 桌面分区与磁贴美化</title>
-<meta name="description" content="DeskOrder 秩序桌面：Windows 桌面分区管理与磁贴美化工具。透明悬浮分区、液态玻璃、磁贴模式、快捷栏（Dock）、时钟/日历/便签/播放器挂件、快捷面板。Apache-2.0 开源，Windows 10+，自带运行时。">
+<meta name="description" content="DeskOrder 秩序桌面：Windows 桌面分区管理与磁贴美化工具。透明悬浮分区、液态玻璃、磁贴模式、快捷栏（Dock）、时钟/日历/便签/播放器挂件、快捷面板和插件市场。Apache-2.0 开源，Windows 10 1809+，v1.2.7，自带运行时。">
 <meta property="og:title" content="DeskOrder 秩序桌面">
 <meta property="og:description" content="桌面分类管理和磁贴美化，一个软件全实现。">
 <meta property="og:image" content="assets/hero.webp">
@@ -298,8 +298,8 @@ html.lang-fading main{animation:langIn .22s ease}
   <section class="hero" id="top" data-od-id="hero">
     <div class="container">
       <div class="badges" data-anim="1">
-        <span class="badge badge-accent">v1.0.28</span>
-        <span class="badge" data-i18n="badge_win">Windows 10+ x64</span>
+        <span class="badge badge-accent">v1.2.7</span>
+        <span class="badge" data-i18n="badge_win">Windows 10 1809+ x64</span>
         <span class="badge" data-i18n="badge_net">.NET 10 自包含</span>
         <span class="badge" data-i18n="badge_mit">Apache-2.0 开源</span>
       </div>
@@ -317,7 +317,7 @@ html.lang-fading main{animation:langIn .22s ease}
       <div class="hero-visual reveal" data-od-id="hero-visual">
         <div class="desk-frame">
           <div class="frame-bar"><span class="frame-label">桌面 · Desktop</span><span class="frame-controls"><svg width="44" height="12" viewBox="0 0 44 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M2 6h10"/><rect x="22" y="1.5" width="9" height="9"/><path d="M34 1.5l9 9M43 1.5l-9 9"/></svg></span></div>
-          <img src="assets/hero.webp" alt="DeskOrder 桌面全景：分区、磁贴、挂件同屏" loading="eager">
+          <img src="assets/hero.webp" alt="DeskOrder 桌面实拍：日历、指针钟、唱片机和便签挂在桌面上" loading="eager">
         </div>
       </div>
     </div>
@@ -332,28 +332,36 @@ html.lang-fading main{animation:langIn .22s ease}
       </div>
       <div class="shot-grid" data-stagger>
         <figure class="shot reveal" data-od-id="shot-zones">
-          <img src="assets/zones.webp" alt="分区特写：子文件夹悬浮展开" loading="lazy">
-          <figcaption><span class="shot-chip" data-i18n="shot_zones_c">分区</span><span class="shot-d" data-i18n="shot_zones_d">子文件夹悬浮展开，不用点进文件夹翻</span></figcaption>
-        </figure>
-        <figure class="shot reveal" data-od-id="shot-tiles">
-          <img src="assets/tiles.webp" alt="磁贴模式：大图标加液态玻璃" loading="lazy">
-          <figcaption><span class="shot-chip" data-i18n="shot_tiles_c">磁贴模式</span><span class="shot-d" data-i18n="shot_tiles_d">大图标加液态玻璃，常用应用双击直达</span></figcaption>
-        </figure>
-        <figure class="shot reveal" data-od-id="shot-glass">
-          <img src="assets/glass.webp" alt="液态玻璃材质预设：八种材质" loading="lazy">
-          <figcaption><span class="shot-chip" data-i18n="shot_glass_c">液态玻璃</span><span class="shot-d" data-i18n="shot_glass_d">八种材质预设，同一张壁纸采样出不同质感</span></figcaption>
+          <img src="assets/zones.webp" alt="分区特写：常用工具收在一个分区里" loading="lazy">
+          <figcaption><span class="shot-chip" data-i18n="shot_zones_c">分区</span><span class="shot-d" data-i18n="shot_zones_d">常用工具收进一个分区，图标只是原文件的引用</span></figcaption>
         </figure>
         <figure class="shot reveal" data-od-id="shot-widgets">
-          <img src="assets/widgets.webp" alt="时钟、日历、便签挂件" loading="lazy">
-          <figcaption><span class="shot-chip" data-i18n="shot_widgets_c">桌面挂件</span><span class="shot-d" data-i18n="shot_widgets_d">时钟、日历、便签</span></figcaption>
+          <img src="assets/widgets.webp" alt="日历、指针钟、唱片机和便签挂在桌面上" loading="lazy">
+          <figcaption><span class="shot-chip" data-i18n="shot_widgets_c">桌面挂件</span><span class="shot-d" data-i18n="shot_widgets_d">日历、指针钟、唱片机和便签，都钉在桌面上</span></figcaption>
+        </figure>
+        <figure class="shot shot-wide reveal" data-od-id="shot-glass">
+          <img src="assets/glass.webp" alt="八种液态玻璃材质样张：同一张壁纸采样出不同质感" loading="lazy">
+          <figcaption><span class="shot-chip" data-i18n="shot_glass_c">液态玻璃</span><span class="shot-d" data-i18n="shot_glass_d">八种材质预设，同一张壁纸采出不同质感</span></figcaption>
         </figure>
         <figure class="shot reveal" data-od-id="shot-panel">
-          <img src="assets/panel.webp" alt="快捷面板" loading="lazy">
-          <figcaption><span class="shot-chip" data-i18n="shot_panel_c">快捷面板</span><span class="shot-d" data-i18n="shot_panel_d">分区卡片、系统项目和搜索收在一处</span></figcaption>
+          <img src="assets/panel.webp" alt="快捷面板：顶栏时间与分区切换、搜索框和结果卡片" loading="lazy">
+          <figcaption><span class="shot-chip" data-i18n="shot_panel_c">快捷面板</span><span class="shot-d" data-i18n="shot_panel_d">一个热键，分区、搜索、新建都在眼前</span></figcaption>
+        </figure>
+        <figure class="shot reveal" data-od-id="shot-japanese">
+          <img src="assets/japanese.webp" alt="日语界面：设置页全部翻译为日本語" loading="lazy">
+          <figcaption><span class="shot-chip" data-i18n="shot_japanese_c">语言包</span><span class="shot-d" data-i18n="shot_japanese_d">官方日语包覆盖 1143 条词条，切过去即时生效</span></figcaption>
+        </figure>
+        <figure class="shot reveal" data-od-id="shot-market">
+          <img src="assets/market.webp" alt="插件市场整页：官方像素律动、指针面盘和日语全量包三张卡片" loading="lazy">
+          <figcaption><span class="shot-chip" data-i18n="shot_market_c">插件市场</span><span class="shot-d" data-i18n="shot_market_d">官方插件 3 个：指针面盘、日语全量包，装上就能用</span></figcaption>
+        </figure>
+        <figure class="shot reveal" data-od-id="shot-render">
+          <img src="assets/render.webp" alt="设置页整页：外观里的玻璃渲染方案，DWM 与壁纸采样两种" loading="lazy">
+          <figcaption><span class="shot-chip" data-i18n="shot_render_c">玻璃渲染</span><span class="shot-d" data-i18n="shot_render_d">DWM 实时模糊和壁纸采样两种方案，随时切换</span></figcaption>
         </figure>
         <figure class="shot shot-wide reveal" data-od-id="shot-manager">
-          <img src="assets/manager.png" alt="管理窗口：分区、组件和设置集中管理" loading="lazy">
-          <figcaption><span class="shot-chip" data-i18n="shot_manager_c">管理窗口</span><span class="shot-d" data-i18n="shot_manager_d">分区、组件和设置集中管理</span></figcaption>
+          <img src="assets/manager.png" alt="管理窗口：左侧分区列表，右侧属性面板" loading="lazy">
+          <figcaption><span class="shot-chip" data-i18n="shot_manager_c">管理窗口</span><span class="shot-d" data-i18n="shot_manager_d">分区、组件和设置都在这一个窗口里</span></figcaption>
         </figure>
       </div>
     </div>
@@ -364,7 +372,7 @@ html.lang-fading main{animation:langIn .22s ease}
     <div class="container">
       <div class="section-head center reveal">
         <h2 data-i18n="sec_features_t">软件功能</h2>
-        <p class="section-sub" data-i18n="sec_features_s">从整理到美化，八大模块。</p>
+        <p class="section-sub" data-i18n="sec_features_s">从整理到美化，一个软件全包。</p>
       </div>
       <div class="card-grid" data-stagger>
         <article class="feature-card reveal" data-od-id="feature-zones">
@@ -375,7 +383,7 @@ html.lang-fading main{animation:langIn .22s ease}
         <article class="feature-card reveal" data-od-id="feature-tiles">
           <div class="f-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2.5"/><rect x="8" y="8" width="8" height="8" rx="1.5"/></svg></div>
           <h3 data-i18n="f2t">磁贴与美化</h3>
-          <p data-i18n="f2d">分区一键变磁贴，液态玻璃与背景图随心调；整套样式存成预设卡，其他分区一键套用。</p>
+          <p data-i18n="f2d">分区切成磁贴，标题栏收掉只留图标；玻璃、背景图、圆角和边框逐项调，调好存成预设卡，别的分区一键套用。</p>
         </article>
         <article class="feature-card reveal" data-od-id="feature-widgets">
           <div class="f-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></div>
@@ -385,7 +393,7 @@ html.lang-fading main{animation:langIn .22s ease}
         <article class="feature-card reveal" data-od-id="feature-player">
           <div class="f-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 19V10M9 19V5M14 19v-6M19 19v-9"/></svg></div>
           <h3 data-i18n="f7t">播放器</h3>
-          <p data-i18n="f7d">律动条与唱片机两种形态：真实频谱跳动、专辑封面与主色、可只跟某个应用；没接入系统媒体会话的播放器也能认出来。</p>
+          <p data-i18n="f7d">律动条与唱片机两种形态：真实频谱跳动、专辑封面与主色自动读取；没接入系统媒体会话的播放器也能认出来。</p>
         </article>
         <article class="feature-card reveal" data-od-id="feature-dock">
           <div class="f-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2.5" y="8" width="19" height="8" rx="4"/><path d="M7 12h.01M11 12h.01M15 12h.01M19 12h.01" stroke-linecap="round"/></svg></div>
@@ -401,6 +409,11 @@ html.lang-fading main{animation:langIn .22s ease}
           <div class="f-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="13" height="13" rx="2"/><rect x="8" y="8" width="13" height="13" rx="2"/></svg></div>
           <h3 data-i18n="f5t">合并组</h3>
           <p data-i18n="f5d">多个分区组成一组统一管理，样式一起换。</p>
+        </article>
+        <article class="feature-card reveal" data-od-id="feature-plugins">
+          <div class="f-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 9h16v11H4z"/><path d="M4 9l2.5-4h11L20 9"/><path d="M12 12v5M9.5 14.5h5" stroke-linecap="round"/></svg></div>
+          <h3 data-i18n="f9t">插件市场</h3>
+          <p data-i18n="f9d">语言包、外观包和桌面组件都能在市场里装、更新、卸。官方插件 3 个，日语包 1143 条词条全部译出。</p>
         </article>
         <article class="feature-card reveal" data-od-id="feature-system">
           <div class="f-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 17.5 12 21l8-3.5M4 12.5 12 16l8-3.5M12 3 4 6.5 12 10l8-3.5L12 3Z"/></svg></div>
@@ -518,43 +531,33 @@ html.lang-fading main{animation:langIn .22s ease}
       </div>
       <div class="cl-card reveal" data-od-id="future-card">
         <ul class="cl-list">
-          <li data-i18n="rm_i1">性能优化</li>
+          <li data-i18n="rm_i1">播放器更多主题，和只跟音乐软件的按应用采集</li>
+          <li data-i18n="rm_i2">性能继续优化</li>
         </ul>
       </div>
     </div>
   </section>
 
-  <!-- ================= CHANGELOG ================= -->
+  <!-- ================= VERSION ================= -->
   <section id="changelog" data-od-id="changelog">
     <div class="container">
       <div class="section-head center reveal">
-        <h2 data-i18n="sec_cl_t">更新日志</h2>
+        <h2 data-i18n="sec_ver_t">版本与更新</h2>
+        <p class="section-sub" data-i18n="ver_sub">当前版本 v1.2.7。这里挑几件值得知道的事，完整历史见 Releases。</p>
       </div>
       <div class="cl-card reveal" data-od-id="changelog-card">
-        <div class="cl-head"><span class="rm-ver">v1.0.28</span></div>
+        <div class="cl-head"><span class="rm-ver">v1.2.7</span></div>
         <ul class="cl-list">
-          <li><b data-i18n="cl28_i1t"></b><span data-i18n="cl28_i1d"></span></li>
-          <li><b data-i18n="cl28_i2t"></b><span data-i18n="cl28_i2d"></span></li>
-          <li><b data-i18n="cl28_i3t"></b><span data-i18n="cl28_i3d"></span></li>
-          <li><b data-i18n="cl28_i4t"></b><span data-i18n="cl28_i4d"></span></li>
-          <li><b data-i18n="cl28_i5t"></b><span data-i18n="cl28_i5d"></span></li>
+          <li><b data-i18n="v127_i1t"></b><span data-i18n="v127_i1d"></span></li>
+          <li><b data-i18n="v127_i2t"></b><span data-i18n="v127_i2d"></span></li>
+          <li><b data-i18n="v127_i3t"></b><span data-i18n="v127_i3d"></span></li>
         </ul>
-        <div class="cl-head cl-prev"><span class="rm-ver">v1.0.27</span></div>
+        <div class="cl-head cl-prev"><span class="rm-ver">v1.2.6</span></div>
         <ul class="cl-list">
-          <li><b data-i18n="cl27_i1t"></b><span data-i18n="cl27_i1d"></span></li>
-          <li><b data-i18n="cl27_i2t"></b><span data-i18n="cl27_i2d"></span></li>
-          <li><b data-i18n="cl27_i3t"></b><span data-i18n="cl27_i3d"></span></li>
-          <li><b data-i18n="cl27_i4t"></b><span data-i18n="cl27_i4d"></span></li>
-          <li><b data-i18n="cl27_i5t"></b><span data-i18n="cl27_i5d"></span></li>
+          <li><b data-i18n="ver_i1t"></b><span data-i18n="ver_i1d"></span></li>
+          <li><b data-i18n="ver_i2t"></b><span data-i18n="ver_i2d"></span></li>
+          <li><b data-i18n="ver_i3t"></b><span data-i18n="ver_i3d"></span></li>
         </ul>
-        <div class="cl-head cl-prev"><span class="rm-ver">v1.0.25</span></div>
-        <ul class="cl-list">
-          <li><b data-i18n="cl25_i1t"></b><span data-i18n="cl25_i1d"></span></li>
-          <li><b data-i18n="cl25_i2t"></b><span data-i18n="cl25_i2d"></span></li>
-          <li><b data-i18n="cl25_i3t"></b><span data-i18n="cl25_i3d"></span></li>
-          <li><b data-i18n="cl25_i4t"></b><span data-i18n="cl25_i4d"></span></li>
-        </ul>
-
         <div class="cl-foot">
           <a href="https://github.com/Three-Freezen/DeskOrder/releases" target="_blank" rel="noopener" data-od-id="cl-link" data-i18n="cl_link">完整更新记录见 Releases →</a>
           <span data-i18n="cl_req">适用于 Windows 10 1809+ · 自包含运行时，无需安装 .NET</span>
@@ -597,6 +600,7 @@ html.lang-fading main{animation:langIn .22s ease}
       <div class="foot-links">
         <a href="https://github.com/Three-Freezen/DeskOrder" target="_blank" rel="noopener">GitHub</a>
         <a href="https://github.com/Three-Freezen/DeskOrder/releases" target="_blank" rel="noopener" data-i18n="ft_releases">Releases</a>
+        <a href="https://github.com/Three-Freezen/DeskOrder-Plugins" target="_blank" rel="noopener" data-i18n="ft_plugins">插件社区</a>
         <a href="https://github.com/Three-Freezen/DeskOrder/blob/main/LICENSE" target="_blank" rel="noopener" data-i18n="ft_license">LICENSE</a>
       </div>
     </div>
@@ -614,141 +618,131 @@ var I18N={
 zh:{
   skip:"跳到主内容",brand_sub:"秩序桌面",
   nav_preview:"预览",nav_features:"功能",nav_download:"下载",nav_roadmap:"未来展望",nav_author:"关于",
-  badge_win:"Windows 10+ x64",badge_net:".NET 10 自包含",badge_mit:"Apache-2.0 开源",
+  badge_win:"Windows 10 1809+ x64",badge_net:".NET 10 自包含",badge_mit:"Apache-2.0 开源",
   hero_tagline:"桌面分类管理和磁贴美化，一个软件全实现",
-  hero_sub:"用分区把图标收整齐，用磁贴、液态玻璃和挂件，把桌面排成你想要的样子。",
+  hero_sub:"分区把图标收整齐，磁贴、液态玻璃、挂件和快捷栏负责好看。",
   hero_cta_dl:"免费下载",hero_cta_gh:"GitHub 源码",
-  hero_note:"Windows 10 及以上 · 自带运行时，无需安装 .NET",
-  sec_preview_t:"效果预览",sec_preview_s:"全部为软件实际运行截图。",
-  shot_zones_c:"分区",shot_zones_d:"子文件夹悬浮展开，不用点进文件夹翻",
-  shot_glass_c:"液态玻璃",shot_glass_d:"八种材质预设，同一张壁纸采样出不同质感",
-  shot_tiles_c:"磁贴模式",shot_tiles_d:"大图标加液态玻璃，常用应用双击直达",
-  shot_widgets_c:"桌面挂件",shot_widgets_d:"时钟、日历、便签",
-  shot_panel_c:"快捷面板",shot_panel_d:"分区卡片、系统项目和搜索收在一处",
-  shot_manager_c:"管理窗口",shot_manager_d:"分区、组件和设置集中管理",
-  sec_features_t:"软件功能",sec_features_s:"从整理到美化，八大模块。",
-  f1t:"桌面分区",f1d:"任意数量的透明悬浮分区，文件拖入即归类；网格或自由排列、吸附与自动重排，支持多显示器。",
-  f2t:"磁贴与美化",f2d:"分区一键变磁贴，八种液态玻璃材质与背景图随心调；整套样式存成预设卡，其他分区一键套用。",
-  f3t:"桌面挂件",f3d:"时钟支持指针/数字与 12/24 小时制，日历待办到点托盘提醒，便签可绑定全局热键随时唤起。",
-  f7t:"播放器",f7d:"律动条与唱片机两种形态：真实频谱跳动、专辑封面与主色、可只跟某个应用；没接入系统媒体会话的播放器也能认出来。",
-  f8t:"快捷栏",f8d:"桌面层上的一条胶囊：常用应用排成一行，悬停放大、图标倒影、可选开始按钮；磁贴、液态玻璃、背景图与预设卡跟分区同一套。",
-  f4t:"快捷面板",f4d:"全局热键呼出，分区卡片、文件搜索、新建文档与文件夹收在一处，弹出位置和动效可调。",
-  f5t:"合并组",f5d:"多个分区组成一组统一管理，样式一起换。",
-  f6t:"系统集成",f6d:"分区驻留桌面层不挡应用；托盘、开机自启、中英双语、浅色/深色主题、应用内更新。",
+  hero_note:"Windows 10 1809 及以上 · 自带运行时，无需安装 .NET",
+  sec_preview_t:"效果预览",sec_preview_s:"全部是软件实际运行时的截图。",
+  shot_zones_c:"分区",shot_zones_d:"常用工具收进一个分区，图标只是原文件的引用",
+  shot_glass_c:"液态玻璃",shot_glass_d:"八种材质预设，同一张壁纸采出不同质感",
+  shot_widgets_c:"桌面挂件",shot_widgets_d:"日历、指针钟、唱片机和便签，都钉在桌面上",
+  shot_panel_c:"快捷面板",shot_panel_d:"一个热键，分区、搜索、新建都在眼前",
+  shot_market_c:"插件市场",shot_market_d:"官方插件 3 个：指针面盘、日语全量包，装上就能用",
+  shot_render_c:"玻璃渲染",shot_render_d:"DWM 实时模糊和壁纸采样两种方案，随时切换",
+  shot_japanese_c:"语言包",shot_japanese_d:"官方日语包覆盖 1143 条词条，切过去即时生效",
+  shot_manager_c:"管理窗口",shot_manager_d:"分区、组件和设置都在这一个窗口里",
+  sec_features_t:"软件功能",sec_features_s:"从整理到美化，一个软件全包。",
+  f1t:"桌面分区",f1d:"透明分区浮在桌面上，文件拖进去就归类。网格排列、自由摆放、吸附对齐都行，多块屏幕也照顾到了。",
+  f2t:"磁贴与美化",f2d:"分区切成磁贴，标题栏收掉只留图标；玻璃、背景图、圆角和边框逐项调，调好存成预设卡，别的分区一键套用。",
+  f3t:"桌面挂件",f3d:"指针钟和数字钟随你挑，日历的待办到点弹托盘提醒，便签绑个热键就能随手叫出来。",
+  f7t:"播放器",f7d:"律动条和唱片机两种样子，跟着音乐真实跳动；封面、主色自动取，没接入系统媒体会话的播放器也能认出来。",
+  f8t:"快捷栏",f8d:"桌面层上的一条胶囊，常用应用排一行；悬停放大、图标倒影、开始按钮都有，外观和分区共用一套。",
+  f4t:"快捷面板",f4d:"一个热键呼出，分区卡片、文件搜索、新建文档和文件夹都在一处。",
+  f5t:"合并组",f5d:"把几个分区并成一组统一管，样式一起换。",
+  f6t:"系统集成",f6d:"分区待在桌面层，不挡别的窗口；托盘、开机自启、深色模式和应用内更新都齐全。",
+  f9t:"插件市场",f9d:"语言包、外观包和桌面组件都能在市场里装、更新、卸。官方插件 3 个，日语包 1143 条词条全部译出。",
   sec_why_t:"为什么选 DeskOrder",
-  w1t:"整理和美化，二合一",w1d:"不用一边装整理工具、一边装美化工具，也不用来回同步两套配置。",
-  w2t:"深度自定义，调一次就够",w2d:"从边框、填充到材质、动效，每个部分都能改；调满意的整套样式存成预设卡，一键套用到其他分区、面板、挂件。",
+  w1t:"整理和美化，二合一",w1d:"不用一边装整理工具、一边装美化工具，也不用维护两套配置。",
+  w2t:"深度自定义，调一次就够",w2d:"边框、填充、标题栏、材质、背景、图标、布局都能改；调顺眼的整套样式存成预设卡，一键套到别的分区、面板和挂件。",
   chip_border:"边框",chip_fill:"填充",chip_titlebar:"标题栏",chip_material:"材质",chip_bg:"背景",chip_icons:"图标",chip_content:"内容",chip_layout:"布局",chip_shape:"形状",chip_motion:"动效",chip_presets:"预设",
-  w_glass_t:"丰富的液态玻璃",w_glass_d:"八种材质预设一键套用；背板两种渲染方案随心切——DWM 方案由系统实时模糊窗口背后的画面，动态壁纸也跟着动；壁纸采样渲染按真实像素半径自行模糊，材质手感完整。",
-  w3t:"图标直连原文件",w3d:"图标只是文件路径的引用：不复制、不移动、不改名；删图标只是去掉引用，原文件还在原处。所有整理动作都不碰文件本体。",
-  sec_tech_t:"技术架构",
+  w_glass_t:"丰富的液态玻璃",w_glass_d:"八种材质一键套用，背板有两种渲染方式：DWM 方案交给系统实时模糊，动态壁纸也跟着动；壁纸采样按真实像素半径自己算，模糊手感和材质细节更完整。",
+  w3t:"图标直连原文件",w3d:"图标只是文件路径的引用：不复制、不移动、不改名。删图标只是去掉引用，文件还在原处。",
+  sec_tech_t:"技术概要",
   t_l1:"语言 / 运行时",t_v1:"C# · .NET 10（自包含）",t_l2:"界面框架",t_l3:"系统集成",t_l4:"配置存储",
   t_v4:"JSON · 仅存本地（%APPDATA%）",t_l5:"打包 / 发布",
-  n1t:"桌面层层级",n1d:"分区与挂件固定在壁纸之上、应用窗口之下，拖拽结束后自动回落。",
+  n1t:"桌面层层级",n1d:"分区与挂件停在壁纸之上、应用窗口之下，拖拽结束自动回落。",
   n2t:"Shell 集成",n2d:"图标提取、OLE 拖放、快捷方式解析。",
-  n3t:"可靠的配置读写",n3d:"内存缓存 + 原子写入，避免写坏配置文件。",
-  n4t:"本地化",n4d:"i18n JSON 资源，界面语言切换即时生效。",
-  n5t:"性能优化",n5d:"内存与渲染做过专项优化。",
-  n6t:"数据隐私",n6d:"配置全部存本地，不上传数据。",
+  n3t:"配置读写",n3d:"内存缓存加原子写入，写坏配置的概率很小。",
+  n4t:"本地化",n4d:"文案放在 i18n JSON 里，切换语言即时生效。",
+  n5t:"性能",n5d:"内存和渲染做过专项优化。",
+  n6t:"数据隐私",n6d:"配置全部留在本地，不上传任何数据。",
   sec_dl_t:"下载与安装",
-  dl_req:"系统要求：Windows 10 及以上，64 位；自带运行时，不需要另外安装 .NET。",
+  dl_req:"系统要求：Windows 10 1809（build 17763）及以上，64 位；自带运行时，不需要另外安装 .NET。",
   dl_store_t:"Microsoft Store 版",dl_store_badge:"即将上架",
-  dl_store_d:"计划上架微软商店，发布后在此提供安装入口。",
+  dl_store_d:"计划上架微软商店，发布后在这里提供安装入口。",
   dl_cmd_title:"命令行下载",dl_cmd_c1:"# 安装版",dl_cmd_c2:"# 或便携版",
   dl_copy:"复制",dl_copied:"已复制",
   dl_releases:"手动下载请到 Releases 页面 →",
   dl_upgrade:"升级：打开「设置 → 检查更新」，下载完成后自动重启安装，配置不会丢。",
   sec_rm_t:"未来展望",rm_note:"计划中的功能，发布顺序可能调整。",
-  rm_i1:"性能优化",
-  sec_cl_t:"更新日志",
-  cl28_i1t:"空闲时更省资源：",cl28_i1d:"主题切换不再每 2 秒读注册表（改成系统事件 + 30 秒兜底）；媒体与音频的轮询/采集线程在组件关掉后自动停，空闲时轮询退到 3 秒。长时间挂着 DeskOrder 的 CPU 占用明显下降。",
-  cl28_i2t:"壁纸采样不卡 UI：",cl28_i2d:"液态玻璃的模糊档位改成后台线程计算，采样检测与抓屏不再持同一把锁；封面解码、文件哈希、图标扫描挪到线程池，管理页列表刷新改成一次性通知。",
-  cl28_i3t:"句柄与内存修复：",cl28_i3d:"图标解析（ExtractIconEx / IShellItem / 系统图像列表）与音频会话的 COM 引用现在显式释放，热键钩子退出时移除，子分区浮层关闭后不再泄漏；配置写盘改成异步并在退出前统一落盘。",
-  cl28_i4t:"打磨与修复：",cl28_i4d:"未处理异常弹窗限流（同类 30 秒一次、每 30 秒最多 3 次）；「全部隐藏」复用窗口前先确认窗口还活着；托盘图标在固定 GUID 身份下不再被反复重建；属性面板的订阅改成随加载/卸载成对管理。",
-  cl28_i5t:"系统要求：",cl28_i5d:"最低系统明确为 Windows 10 1809（build 17763），与安装器、MSIX 包一致；运行时自带，不需要另装 .NET。",
-  cl27_i1t:"插件市场（新）：",cl27_i1d:"侧栏多了独立的「插件」一栏，分市场 / 已安装 / 更新三个页签，支持搜索、类型筛选和本地 .dopkg 导入。安装前先摊开作者、版本、包大小、SHA-256 和权限清单，装好之后可以单独启用 / 停用 / 卸载。",
-  cl27_i2t:"四类插件：",cl27_i2d:"桌面组件、分区插件、语言包、外观包（工具与数据源后续开放）。组件和分区插件只由插件画内容，窗口、拖动、吸附、锁定、三态开关和每实例设置都由宿主负责；组件外观也接进了属性面板，和内置便签、时钟同一套。",
-  cl27_i3t:"官方日语语言包（新）：",cl27_i3d:"宿主 1.2.6 的 1143 条词条全部译出（覆盖率 100%，不依赖英文回退），术语统一、按钮用体言止め。在插件市场装好后到「设置 → 语言」切到「日本語」，立即生效、不用重启；社区也可以做自己的语言包，允许只翻一部分、缺词条自动回退。",
-  cl27_i4t:"签名与治理：",cl27_i4d:"官方代码插件必须带 minisign 签名（Ed25519，公钥内置在应用里），签名对不上直接拒装；索引里的禁用名单能强制停用问题版本，下架的插件不再更新但已装的仍可用；更新前展示权限变化，新增联网权限要重新同意；连续两次启动失败自动禁用，--safe-mode 可跳过全部代码插件。",
-  cl27_i5t:"打磨与修复：",cl27_i5d:"修好关闭软件时（插件详情还开着）会弹「应用程序正在关闭」错误、详情窗口右上角的关闭 × 被挤成一条线；插件卡片拖动滚动条再松手不再被当成点开详情。",
-  cl25_i1t:"快捷栏（新）：",cl25_i1d:"桌面层上的一条胶囊，把常用应用排成一行——单行排列、悬停放大、图标倒影、可选开始按钮；磁贴、液态玻璃、背景图、预设卡与分区是同一套外观系统。",
-  cl25_i2t:"玻璃和边框逐像素对齐：",cl25_i2d:"快捷栏胶囊和四个小组件（时钟/日历/便签/播放器）的可见轮廓不再由两套几何各画一半：胶囊先在设备像素里取整，可见圆角统一压到 Windows 给窗口切的固定值（8 DIP），四个角上不再露出一小条玻璃。",
-  cl25_i3t:"小组件边框回到你设的颜色：",cl25_i3d:"玻璃开着时不再叠一条彩色渐变边框（以前四个角各占一个颜色），改成和分区一致的「边框颜色 / 线宽」，默认半透明白。",
-  cl25_i4t:"三处玻璃问题修复：",cl25_i4d:"快捷栏玻璃不再比分区深一截（去掉了在裸窗口上只会压灰黑的经典模糊）、点边缘不再让玻璃翻到内容层上面、圆角不再是方的（accent 背板不认窗口区域，改用系统的圆角偏好）。",
-
+  rm_i1:"播放器更多主题，和只跟音乐软件的按应用采集",
+  rm_i2:"性能继续优化",
+  sec_ver_t:"版本与更新",ver_sub:"当前版本 v1.2.7。这里挑几件值得知道的事，完整历史见 Releases。",
+  ver_i1t:"插件市场：",ver_i1d:"语言包、外观包和桌面组件都能在市场里安装、更新和卸载；官方插件目前 3 个。",
+  ver_i2t:"日语全量包：",ver_i2d:"官方日语包覆盖宿主 1143 条词条（100%），装好到「设置 → 语言」切一下就能用，不用重启。",
+  ver_i3t:"安装目录：",ver_i3d:"程序本体收进 App\\ 子目录；从老版本升级第一次启动会自动整理旧文件，保留一版备份，数据目录不动。",
+  v127_i1t:"样式设置浮窗不再被切：",v127_i1d:"开在屏幕下半部时整窗会避让到光标上方，底部「应用 / 取消」和最后几行不会再被推到屏外。",
+  v127_i2t:"播放器玻璃跟随全局：",v127_i2d:"切到「壁纸采样渲染」后播放器立刻换方案，模糊半径和材质真正生效。",
+  v127_i3t:"多选拖动与快捷栏预览：",v127_i3d:"分区图标可以整组跨分区搬运，拖放幽灵和落点跟手；快捷栏预览对齐「追加到末尾」，胶囊一起撑开。",
   cl_link:"完整更新记录见 Releases →",cl_req:"适用于 Windows 10 1809+ · 自包含运行时，无需安装 .NET",
   sec_au_t:"关于作者",au_d:"DeskOrder 的开发者，项目以 Apache-2.0 协议开源。",au_license:"Apache License 2.0",
-  ft_line:"Apache-2.0 开源 · 配置仅存本地",ft_releases:"Releases",ft_license:"LICENSE",
+  ft_line:"Apache-2.0 开源 · 配置仅存本地",ft_releases:"Releases",ft_plugins:"插件社区",ft_license:"LICENSE",
   doc_title:"DeskOrder 秩序桌面 — 桌面分区与磁贴美化"
 },
 en:{
   skip:"Skip to content",brand_sub:"Orderly desktop",
   nav_preview:"Screenshots",nav_features:"Features",nav_download:"Download",nav_roadmap:"Planned",nav_author:"About",
-  badge_win:"Windows 10+ x64",badge_net:".NET 10 self-contained",badge_mit:"Apache-2.0 open source",
+  badge_win:"Windows 10 1809+ x64",badge_net:".NET 10 self-contained",badge_mit:"Apache-2.0 open source",
   hero_tagline:"Desktop organization and tile beautification, in one app",
-  hero_sub:"Zones keep your icons tidy; tiles, liquid glass and widgets make the desktop look the way you want.",
+  hero_sub:"Zones keep the icons tidy; tiles, liquid glass, widgets and the dock make the desktop look the way you want.",
   hero_cta_dl:"Download free",hero_cta_gh:"View source",
-  hero_note:"Windows 10 or later · Self-contained runtime, no .NET needed",
-  sec_preview_t:"Screenshots",sec_preview_s:"All captured from the actual app.",
-  shot_zones_c:"Zones",shot_zones_d:"Subfolder flyout — peek inside without opening it",
-  shot_glass_c:"Liquid glass",shot_glass_d:"Eight material presets, one sampled wallpaper",
-  shot_tiles_c:"Tile mode",shot_tiles_d:"Large custom icons with liquid glass; double-click to launch",
-  shot_widgets_c:"Widgets",shot_widgets_d:"Clock, calendar and sticky notes",
-  shot_panel_c:"Quick panel",shot_panel_d:"Zone cards, system locations and search in one place",
-  shot_manager_c:"Manager",shot_manager_d:"Zones, widgets and settings in one place",
-  sec_features_t:"Features",sec_features_s:"Eight modules, from organizing to beautifying.",
-  f1t:"Desktop zones",f1d:"Any number of transparent floating zones — drop files in to organize them; grid or free layout, snap and auto-arrange, multi-monitor.",
-  f2t:"Tiles & styling",f2d:"Turn a zone into one big tile; tune eight liquid glass materials and background images, then save the whole look as a preset card for other zones.",
-  f3t:"Widgets",f3d:"Analog or digital clock with 12/24-hour modes; calendar reminders via tray notifications; sticky notes with global hotkeys.",
-  f7t:"Player",f7d:"Bars or vinyl: real spectrum motion, album artwork with accent colour, follow a single app — and players that never register a system media session are recognised too.",
-  f8t:"Dock",f8d:"A capsule on the desktop layer: your everyday apps in one row, with hover magnify, icon reflections and an optional Start button — tile mode, liquid glass, background image and preset cards, the same look system as zones.",
-  f4t:"Quick panel",f4d:"Summon with a global hotkey: zone cards, file search and new document/folder in one place; popup position and motion configurable.",
+  hero_note:"Windows 10 1809 or later · Self-contained runtime, no .NET needed",
+  sec_preview_t:"Screenshots",sec_preview_s:"Every screenshot here is from the actual app.",
+  shot_zones_c:"Zones",shot_zones_d:"Everyday tools in one zone; icons are just references to the original files",
+  shot_glass_c:"Liquid glass",shot_glass_d:"Eight material presets sampled from the same wallpaper",
+  shot_widgets_c:"Widgets",shot_widgets_d:"Calendar, analog clock, vinyl player and sticky note, all pinned to the desktop",
+  shot_panel_c:"Quick panel",shot_panel_d:"One hotkey for zones, search and new files",
+  shot_market_c:"Plugin marketplace",shot_market_d:"Three official plugins: clock faces and a full Japanese pack, install and go",
+  shot_render_c:"Glass rendering",shot_render_d:"Live DWM blur or wallpaper sampling, switch anytime",
+  shot_japanese_c:"Language pack",shot_japanese_d:"The official Japanese pack covers 1143 strings and applies instantly",
+  shot_manager_c:"Manager",shot_manager_d:"Zones, widgets and settings in one window",
+  sec_features_t:"Features",sec_features_s:"Organizing and beautifying, all in one app.",
+  f1t:"Desktop zones",f1d:"Transparent zones float on the desktop; drop files in to file them away. Grid or free layout, snap to grid, and multi-monitor support.",
+  f2t:"Tiles & styling",f2d:"Switch a zone to tile mode — title bar gone, icons only — then tune glass, background image, corners and borders. Save the result as a preset card and apply it to other zones in one click.",
+  f3t:"Widgets",f3d:"Analog or digital clock, calendar reminders via tray notifications, and sticky notes you can summon with a hotkey.",
+  f7t:"Player",f7d:"Bars or vinyl, moving to the actual music; artwork and accent colours come along automatically, and players without a system media session are still detected.",
+  f8t:"Dock",f8d:"A capsule on the desktop layer with your everyday apps in a row: hover magnify, icon reflections, an optional Start button, and the same look system as zones.",
+  f4t:"Quick panel",f4d:"One hotkey brings up zone cards, file search and new documents or folders in one place.",
   f5t:"Merged groups",f5d:"Combine zones into a group and restyle them together.",
-  f6t:"System integration",f6d:"Zones live on the desktop layer; tray, start with Windows, bilingual UI, light/dark themes and in-app updates.",
+  f6t:"System integration",f6d:"Zones stay on the desktop layer without covering apps; tray icon, start with Windows, dark mode and in-app updates are all there.",
+  f9t:"Plugin marketplace",f9d:"Language packs, appearance packs and desktop widgets install, update and uninstall right from the marketplace. Three official plugins; the Japanese pack translates all 1143 strings.",
   sec_why_t:"Why DeskOrder",
-  w1t:"Two tools in one",w1d:"No second tool to install, no two configs to keep in sync.",
-  w2t:"Set it once, reuse everywhere",w2d:"Every part is tunable. Save the whole look as a preset card and apply it to other zones, panels and widgets with one click.",
+  w1t:"Two tools in one",w1d:"No second tool to install and no two configs to keep in sync.",
+  w2t:"Set it once, reuse everywhere",w2d:"Border, fill, title bar, material, background, icons and layout are all tunable. Save the look you like as a preset card and apply it to other zones, panels and widgets with one click.",
   chip_border:"Border",chip_fill:"Fill",chip_titlebar:"Title bar",chip_material:"Material",chip_bg:"Background",chip_icons:"Icons",chip_content:"Content",chip_layout:"Layout",chip_shape:"Shape",chip_motion:"Motion",chip_presets:"Presets",
-  w_glass_t:"Rich liquid glass",w_glass_d:"Eight material presets in one click, plus two switchable backdrop renderers — DWM mode lets the system blur whatever is behind the window in real time, dynamic wallpapers included, while wallpaper sampling blurs the wallpaper itself at a real pixel radius for the full material feel.",
-  w3t:"Icons link to real files",w3d:"An icon is only a reference to the file path — nothing is copied or moved. Removing an icon removes only the reference; organizing never touches the files.",
-  sec_tech_t:"Architecture",
+  w_glass_t:"Rich liquid glass",w_glass_d:"Eight material presets in one click, with two renderers: DWM hands the blur to the system so dynamic wallpapers keep moving behind the glass, while wallpaper sampling computes a real pixel-radius blur for the full material feel.",
+  w3t:"Icons link to real files",w3d:"An icon is only a reference to a file path: nothing is copied, moved or renamed. Removing an icon just drops the reference and leaves the file where it is.",
+  sec_tech_t:"Technical notes",
   t_l1:"Language / runtime",t_v1:"C# · .NET 10 (self-contained)",t_l2:"UI framework",t_l3:"System integration",t_l4:"Config storage",
   t_v4:"JSON · local only (%APPDATA%)",t_l5:"Packaging / release",
-  n1t:"Desktop layer",n1d:"Zones and widgets stay above the wallpaper and below app windows, falling back after drag.",
+  n1t:"Desktop layer",n1d:"Zones and widgets sit above the wallpaper and below app windows, falling back after a drag.",
   n2t:"Shell integration",n2d:"Icon extraction, OLE drag & drop, shortcut resolution.",
-  n3t:"Reliable config I/O",n3d:"In-memory cache plus atomic writes keep the config file safe.",
-  n4t:"Localization",n4d:"i18n JSON resources; switching the UI language applies instantly.",
-  n5t:"Performance",n5d:"Dedicated memory and rendering optimization.",
+  n3t:"Config I/O",n3d:"In-memory cache plus atomic writes, so the config file is unlikely to get corrupted.",
+  n4t:"Localization",n4d:"All strings live in i18n JSON; switching the language applies instantly.",
+  n5t:"Performance",n5d:"Memory and rendering have had dedicated optimization passes.",
   n6t:"Privacy",n6d:"Configuration stays local; nothing is uploaded.",
   sec_dl_t:"Download & install",
-  dl_req:"Requirements: Windows 10 or later, 64-bit. Ships with its own runtime — no .NET installation needed.",
+  dl_req:"Requirements: Windows 10 1809 (build 17763) or later, 64-bit. Ships with its own runtime, so no .NET installation is needed.",
   dl_store_t:"Microsoft Store version",dl_store_badge:"Coming soon",
-  dl_store_d:"Planned for the Microsoft Store — an install link will be added here once it's live.",
+  dl_store_d:"Planned for the Microsoft Store; the install link will appear here once it is live.",
   dl_cmd_title:"Command-line download",dl_cmd_c1:"# Installer",dl_cmd_c2:"# Or portable",
   dl_copy:"Copy",dl_copied:"Copied",
   dl_releases:"Grab them manually from the Releases page →",
-  dl_upgrade:"Updating: open Settings → Check for updates. The app downloads, installs and restarts automatically — your configuration is preserved.",
+  dl_upgrade:"Updating: open Settings → Check for updates. The app downloads, installs and restarts automatically, and your configuration is kept.",
   sec_rm_t:"What's next",rm_note:"Planned features; shipping order may change.",
-  rm_i1:"Performance improvements",
-  sec_cl_t:"Changelog",
-  cl28_i1t:"Cheaper while idle: ",cl28_i1d:"theme changes no longer poll the registry every 2 seconds (system events plus a 30-second fallback); media and audio polling/capture threads stop once their components are closed, and idle polling backs off to 3 seconds. CPU usage during long idle stretches drops noticeably.",
-  cl28_i2t:"Wallpaper sampling no longer stutters: ",cl28_i2d:"liquid-glass blur tiers are computed on a background thread and detection/capture no longer share one lock; cover decoding, file hashing and icon scanning moved to the thread pool, and management lists refresh with a single notification.",
-  cl28_i3t:"Handle and memory fixes: ",cl28_i3d:"COM references from icon resolution (ExtractIconEx / IShellItem / the system image list) and audio sessions are now released explicitly, the hotkey hook is removed on exit, closing a sub-zone flyout no longer leaks its view model, and config writes are asynchronous with a flush on exit.",
-  cl28_i4t:"Polish and fixes: ",cl28_i4d:"the unhandled-exception dialog is throttled (same exception once per 30 seconds, at most three per 30 seconds); \"hide all\" re-uses a window only after checking it is still alive; the tray icon is no longer recreated under a fixed GUID identity; property-panel subscriptions are paired with Loaded/Unloaded.",
-  cl28_i5t:"Requirements: ",cl28_i5d:"minimum OS is now Windows 10 1809 (build 17763), matching the installer and the MSIX package; the runtime is self-contained, no .NET needed.",
-  cl27_i1t:"New: plugin marketplace. ",cl27_i1d:"a dedicated \"Plugins\" section with Marketplace / Installed / Updates tabs, search, kind filters and local .dopkg import. The install dialog lays out author, version, package size, SHA-256 and permissions before anything is installed; afterwards each plugin can be enabled, disabled or uninstalled on its own.",
-  cl27_i2t:"Four plugin kinds: ",cl27_i2d:"desktop widgets, zone plugins, language packs and appearance packs (tools and data sources come later). Widgets and zone plugins only draw their content — window, dragging, snapping, locking, the three-state toggle and per-instance settings stay with the host; a widget's look is edited in the host property panel, the same one used by the built-in note and clock.",
-  cl27_i3t:"New: official Japanese language pack. ",cl27_i3d:"all 1143 host strings (DeskOrder 1.2.6) translated (100% coverage, no English fallback) with consistent terminology and noun-phrase labels. Install it from the marketplace, then pick 日本語 under Settings → Language — it applies instantly, no restart. Community packs work too, and partial translations fall back automatically.",
-  cl27_i4t:"Signing and governance: ",cl27_i4d:"official code plugins must carry a minisign signature (Ed25519, public key built into the app) and a bad signature is refused outright; the registry's blocklist can force-disable bad versions; delisted plugins stop receiving updates but keep working; updates show permission changes and a new network permission needs a fresh opt-in; two failed launches auto-disable a plugin and --safe-mode skips all code plugins.",
-  cl27_i5t:"Polish and fixes: ",cl27_i5d:"fixed the \"application is shutting down\" error when quitting with the plugin detail dialog still open, and the clipped close × in the detail window; dragging the scrollbar on a plugin card no longer counts as opening the details.",
-  cl25_i1t:"New: dock. ",cl25_i1d:"A capsule on the desktop layer that keeps your everyday apps in one row — single row, hover magnify, icon reflections, optional Start button. Tile mode, liquid glass, background image and preset cards are the same look system as zones.",
-  cl25_i2t:"Glass and borders line up pixel for pixel: ",cl25_i2d:"the dock capsule and the four widgets (clock / calendar / note / player) no longer draw their outline with two different geometries: the pill is rounded to whole device pixels first, and the visible corner radius is clamped to the fixed 8 DIP Windows gives a window, so no sliver of glass shows outside the border.",
-  cl25_i3t:"Widget borders use your colour again: ",cl25_i3d:"with glass on, the widgets no longer add a chromatic gradient border (previously one hue per corner); they use the configured border colour and width like zones — a translucent white by default.",
-  cl25_i4t:"Three glass fixes: ",cl25_i4d:"the dock glass is no longer darker than a zone (the classic blur that only greys out a bare window is gone), the glass no longer flips above the content when you click an edge, and the corners are actually round (the accent backdrop ignores window regions, so it uses the DWM corner preference instead).",
-
+  rm_i1:"More player themes, and per-app capture for music apps only",
+  rm_i2:"More performance work",
+  sec_ver_t:"Version & updates",ver_sub:"Current release: v1.2.7. A few things worth knowing; the full history is in Releases.",
+  ver_i1t:"Plugin marketplace: ",ver_i1d:"language packs, appearance packs and desktop widgets can all be installed, updated and removed from the marketplace. Three official plugins so far.",
+  ver_i2t:"Japanese pack: ",ver_i2d:"the official pack covers all 1143 host strings (100%). Install it, switch under Settings → Language, and it applies immediately, no restart.",
+  ver_i3t:"Install folder: ",ver_i3d:"the app now lives in the App\\ subfolder. The first launch after an upgrade tidies up older scattered files automatically, keeps one backup, and leaves your data folder alone.",
+  v127_i1t:"Style panel that fits: ",v127_i1d:"opened near the bottom of the screen, the panel now flips above the cursor, so the Apply / Cancel row and the last fields are never pushed off-screen.",
+  v127_i2t:"Player glass follows the app: ",v127_i2d:"switching to wallpaper-sampled rendering now retints the player right away, with a real blur radius and material.",
+  v127_i3t:"Group dragging and dock preview: ",v127_i3d:"multi-selected zone icons move across zones as one group with a matching ghost and landing preview; dock previews match 'append to end' and stretch the capsule.",
   cl_link:"Full history in Releases →",cl_req:"For Windows 10 1809+ · self-contained runtime, no .NET needed",
   sec_au_t:"About",au_d:"Developer of DeskOrder. The project is open source under Apache-2.0.",au_license:"Apache License 2.0",
-  ft_line:"Apache-2.0 open source · config stays local",ft_releases:"Releases",ft_license:"LICENSE",
+  ft_line:"Apache-2.0 open source · config stays local",ft_releases:"Releases",ft_plugins:"Plugins",ft_license:"LICENSE",
   doc_title:"DeskOrder — Desktop organization & tile beautification"
 }};
 
