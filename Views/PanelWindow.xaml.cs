@@ -246,12 +246,21 @@ public partial class PanelWindow : Window
         // 设置界面"点了没反应"。e.Handled=true 阻断冒泡,DragMove 不再抢这次交互。
         // 锚点走 MonitorHelper(物理光标 + 所在显示器 DPI),多屏混合 DPI 下不依赖
         // WPF PointToScreen 的错误坐标,贴 ⚙ 点击点弹出(避免历史 rect 罩住 ⚙)。
+        OpenPanelSettings();
+        // ponytail 2026-12-13: 右键菜单「设置」那条路没有鼠标事件参数（传的是 null），
+        // 原来这里直接 e.Handled = true 就 NullReferenceException —— 属性浮窗已经先
+        // 弹出来了，用户看到的是"样式设置打开的同时弹一个 DeskOrder 错误框"。
+        if (e != null) e.Handled = true;
+    }
+
+    /// <summary>打开面板的属性浮窗 —— ⚙ 按钮与右键菜单「设置」共用这份动作。</summary>
+    void OpenPanelSettings()
+    {
         var anchor = MonitorHelper.CursorDip();
         if (anchor is { } a)
             PropertyWindowService.OpenOrFocus(_zoneManager.GetConfig().Panel, this, a);
         else
             PropertyWindowService.OpenOrFocus(_zoneManager.GetConfig().Panel, this);
-        e.Handled = true;
     }
 
     void OnLoad(object s, RoutedEventArgs e)
@@ -1685,12 +1694,13 @@ public partial class PanelWindow : Window
         // 标题栏按钮的字符；面板标题栏那颗齿轮就是 ⚙，原来这里画的是矢量 Menu.Settings，
         // 同一个菜单里只有它一个几何图标，看着最扎眼）。
         var settingsItem = new MenuItem { Icon = MenuIconFactory.Glyph("⚙"), Header = _loc["ZoneMenu.Settings"] };
-        settingsItem.Click += (_, _) => SettingsBtn_Click(null!, null!);
+        settingsItem.Click += (_, _) => OpenPanelSettings();
         contextMenu.Items.Add(settingsItem);
 
         // 隐藏面板 — 与分区端"最小化"对齐。
         var hideItem = new MenuItem { Icon = MenuIconFactory.Icon("Menu.Hide"), Header = _loc["Panel.Hide"] };
-        hideItem.Click += (_, _) => HideButton_Click(null!, null!);
+        // 菜单这条路没有鼠标事件参数，直接调动作（别把 null 当事件传进去）。
+        hideItem.Click += (_, _) => HidePanel();
         contextMenu.Items.Add(hideItem);
 
         // API v3：插件工具子菜单。每次右键都是新菜单对象，Opened 里挂一次即可；
