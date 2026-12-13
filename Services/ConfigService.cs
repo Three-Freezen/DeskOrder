@@ -221,6 +221,9 @@ public class ConfigService
         foreach (var n in config.Notes) n.UseWallpaperRenderer = config.UseWallpaperRenderer;
         foreach (var c in config.Clocks) c.UseWallpaperRenderer = config.UseWallpaperRenderer;
         foreach (var c in config.Calendars) c.UseWallpaperRenderer = config.UseWallpaperRenderer;
+        // 播放器（律动条 / 唱片机）也补上快照 —— 渲染侧虽然统一读全局开关，
+        // 但这批字段的名义是「与全局一致」，漏掉会让老配置看上去自相矛盾。
+        foreach (var m in config.MediaPlayers) m.UseWallpaperRenderer = config.UseWallpaperRenderer;
         config.Panel.PanelUseWallpaperRenderer = config.UseWallpaperRenderer;
     }
 
