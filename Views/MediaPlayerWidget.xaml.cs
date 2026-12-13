@@ -688,18 +688,26 @@ public partial class MediaPlayerWidget : Window
 
     // ── 玻璃 ──
 
+    /// <summary>自绘背板（方案①：壁纸采样 + 可变半径模糊）。与分区/时钟/日历/便签/面板
+    /// 共用同一个 <see cref="WallpaperBackdropLayer"/>；由 <see cref="TryApplyWallpaperBackdrop"/> 按需建。</summary>
+    WallpaperBackdropLayer? _wallpaperBackdrop;
+
     public void ApplyAcrylic()
     {
         bool expanded = _hover?.IsExpanded ?? false;
         if (_player.EnableLiquidGlass && expanded && !IsBarsTileMode())
         {
-            var result = AcrylicHelper.EnableBlurComposite(this, _player.GlassBlurAmount,
-                _player.FillColor, 1.0, _player.GlassColorMode,
-                _player.GlassTintOpacity, _player.GlassTintLuminosity,
-                AcrylicHelper.ResolveAccentState(_player.GlassMaterial),
-                AcrylicHelper.ResolveUseClassicBlur(_player.GlassMaterial));
-            if (!result.Success)
-                System.Diagnostics.Debug.WriteLine($"[MediaPlayer] EnableBlur failed: {result.Error}");
+            // 渲染方案 = 壁纸采样 → 自绘背板（半径真正生效）；壁纸不可用/方案=DWM → 落回 DWM。
+            if (!TryApplyWallpaperBackdrop(_player.FillColor))
+            {
+                var result = AcrylicHelper.EnableBlurComposite(this, _player.GlassBlurAmount,
+                    _player.FillColor, 1.0, _player.GlassColorMode,
+                    _player.GlassTintOpacity, _player.GlassTintLuminosity,
+                    AcrylicHelper.ResolveAccentState(_player.GlassMaterial),
+                    AcrylicHelper.ResolveUseClassicBlur(_player.GlassMaterial));
+                if (!result.Success)
+                    System.Diagnostics.Debug.WriteLine($"[MediaPlayer] EnableBlur failed: {result.Error}");
+            }
 
             // 边框跟随分区：不再叠那条彩色渐变（CreateChromaticBorder 是液态玻璃的旧装饰）。
             // 玻璃开着时可见边框就是 ApplyStyle 里设的「边框颜色 / 线宽」。
@@ -708,9 +716,52 @@ public partial class MediaPlayerWidget : Window
         }
         else
         {
-            AcrylicHelper.DisableBlur(this);
+            DisableGlass();
             if (GlassBorder != null) GlassBorder.BorderThickness = new Thickness(0);
         }
+    }
+
+    /// <summary>设置页切「渲染方案 / 重新采样」后重画玻璃。
+    /// ApplyStyle 内部会调 ApplyAcrylic，而且圆角偏好也要按新方案重算
+    /// （采样通道不必压到 DWM 的 8px 可见半径）。</summary>
+    public void RefreshGlass() => ApplyStyle();
+
+    /// <summary>材质 = 「自绘背板」通道时，把壁纸采样层插到填充层之下并关掉 DWM 玻璃。
+    /// 返回 true = 背板已接管；壁纸不可用 / 方案是 DWM → false（调用方回退 DWM）。
+    ///
+    /// ponytail 2026-12-13: 播放器原来**无条件走 DWM**，全局的「壁纸采样渲染」开关对它
+    /// 完全没用（模糊半径调不动、材质不着色）。这里与分区/时钟/日历/便签/面板共用同一个
+    /// <see cref="WallpaperBackdropLayer"/>。</summary>
+    bool TryApplyWallpaperBackdrop(string fillColorStr)
+    {
+        // 回退 DWM 前必须先把背板藏起来 —— 它是不透明的壁纸裁剪图，留着会盖住 DWM
+        // 玻璃与着色，表现为"改颜色没反应"（见 ZoneWindow / ClockWidget 同款注释）。
+        if (!AcrylicHelper.ResolveSelfDrawn())
+        {
+            _wallpaperBackdrop?.SetVisible(false);
+            return false;
+        }
+        _wallpaperBackdrop ??= WallpaperBackdropLayer.TryCreate();
+        if (_wallpaperBackdrop == null) return false;
+
+        _wallpaperBackdrop.Attach(MainContent, FillRect);
+        _wallpaperBackdrop.SetVisible(true);
+        _wallpaperBackdrop.BindWindow(this);
+        _wallpaperBackdrop.SetAppearance(this,
+            AcrylicHelper.ResolveSelfDrawnRadiusPx(_player.GlassBlurAmount),
+            AcrylicHelper.ResolveBackdropTint(fillColorStr, 1.0, _player.GlassColorMode,
+                _player.GlassTintOpacity, _player.GlassTintLuminosity),
+            AcrylicHelper.ResolveNoiseOpacity(_player.GlassMaterial));
+        AcrylicHelper.DisableBlur(this);   // 自绘时不能同时挂着 DWM 模糊（会叠两次）
+        return true;
+    }
+
+    /// <summary>关掉这一帧的玻璃：DWM 模糊 + 自绘背板**一起收**。两套方案必须同步关，
+    /// 否则切到采样方案后，收起/隐藏只关掉 DWM，背板还亮在那儿。</summary>
+    void DisableGlass()
+    {
+        AcrylicHelper.DisableBlur(this);
+        _wallpaperBackdrop?.SetVisible(false);
     }
 
     void ReapplyAcrylic()
@@ -722,7 +773,7 @@ public partial class MediaPlayerWidget : Window
 
     void OnHoverCollapsed()
     {
-        AcrylicHelper.DisableBlur(this);
+        DisableGlass();
         NativeMethods.DisableRoundedCorners(this);
         NativeMethods.DisableDwmFrameShadow(this);
         UpdateAudioGate();       // 收起成恢复按钮后条区不再显示 → 采集可以停
@@ -1331,7 +1382,7 @@ public partial class MediaPlayerWidget : Window
             {
                 _hover?.CollapseAfterDelay(waveDelayMs, onComplete: () =>
                 {
-                    AcrylicHelper.DisableBlur(this);
+                    DisableGlass();
                     _hover?.SnapToFullHidden();
                     MainContent.Visibility = Visibility.Collapsed;
                     MinWidth = 40; MinHeight = 40;
@@ -1341,7 +1392,7 @@ public partial class MediaPlayerWidget : Window
             }
             else
             {
-                AcrylicHelper.DisableBlur(this);
+                DisableGlass();
                 _hover?.SnapToFullHidden();
                 MainContent.Visibility = Visibility.Collapsed;
                 MinWidth = 40; MinHeight = 40;
@@ -1351,7 +1402,7 @@ public partial class MediaPlayerWidget : Window
         }
         else
         {
-            AcrylicHelper.DisableBlur(this);
+            DisableGlass();
             DesktopLayer.BringToFront(this);
             if (waveDelayMs > 0) _hover?.CollapseAfterDelay(waveDelayMs, null);
             else _hover?.CollapseAnimated();
@@ -1363,7 +1414,7 @@ public partial class MediaPlayerWidget : Window
 
     void ApplyHidden()
     {
-        AcrylicHelper.DisableBlur(this);
+        DisableGlass();
         NativeMethods.DisableRoundedCorners(this);
         if (!_player.EnableRestoreButton)
         {

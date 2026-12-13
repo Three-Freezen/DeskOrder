@@ -509,6 +509,9 @@ public partial class SettingsPage : UserControl
                 case Views.CalendarWidget c: c.ApplyAcrylic(); break;    // ← 上一版这里错调了 ApplyStyle
                 // 面板这两个方法是分开的 —— ApplyAcrylic 负责背板/DWM 玻璃,ApplyStyle 负责填充层。
                 case Views.PanelWindow p: p.ApplyAcrylic(); p.ApplyStyle(); break;
+                // 播放器（律动条/唱片机）：以前漏了这一条，所以切渲染方案对播放器静默失效
+                // （它本来就是无条件 DWM，切到采样也不变）。RefreshGlass 内部会重画玻璃 + 圆角。
+                case Views.MediaPlayerWidget m: m.RefreshGlass(); break;
             }
         }
     }
