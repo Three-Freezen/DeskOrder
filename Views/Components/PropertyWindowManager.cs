@@ -117,10 +117,12 @@ public class PropertyWindowManager
         if (!string.IsNullOrEmpty(key) && main.DockedTabs != null)
             main.DockedTabs.CloseTab(key);
 
-        // 3. Open fresh floating at requester (or persisted / main window) position.
-        var pos = ResolvePopPosition(target, requester, main, configService, cursorScreen, anchorAtCursor);
-        DzTrace.Log($"[SubFlyout] PopOutTarget: pos=({pos.x:F0},{pos.y:F0}) → OpenFloating");
-        OpenFloating(target, configService, main, pos, initialSize);
+        // 3. 先定尺寸再定位置 —— 贴边开窗必须先知道窗口多大,才知道"光标右下方放不放得下"
+        //    (ResolvePopPosition 的锚点翻转与 OpenFloating 的整窗钳位都依赖它)。
+        var size = ResolveWindowSize(configService, initialSize);
+        var pos = ResolvePopPosition(target, requester, main, configService, size, cursorScreen, anchorAtCursor);
+        DzTrace.Log($"[SubFlyout] PopOutTarget: pos=({pos.x:F0},{pos.y:F0}) size={size.Width:F0}x{size.Height:F0} → OpenFloating");
+        OpenFloating(target, configService, main, pos, size);
     }
 
     /// <summary>Dock flow — caller is a workspace row click or a floating-title
@@ -185,9 +187,9 @@ public class PropertyWindowManager
         }
     }
 
-    void OpenFloating(object target, ConfigService configService, ManagementWindow main, (double x, double y) pos, Size? initialSize = null)
+    void OpenFloating(object target, ConfigService configService, ManagementWindow main, (double x, double y) pos, Size size)
     {
-        var w = new PropertyWindow(target, configService) { Left = pos.x, Top = pos.y };
+        var w = new PropertyWindow(target, configService);
         // ponytail 2026-08-26: Owner 只能挂到"已显示过"的窗口上 — WPF 对从未 Show 的
         // 窗口 set_Owner 抛 InvalidOperationException("无法将 Owner 属性设置为之前未显示的
         // Window"),EnsureManagementWindow 创建的管理窗口可能从未显示。IsVisible 为 true 时
@@ -205,24 +207,22 @@ public class PropertyWindowManager
                 System.Diagnostics.Debug.WriteLine($"[PropWin] Set Owner failed (non-fatal): {ex.Message}");
             }
         }
-        // 把位置夹回工作区,避免历史持久化的屏幕外坐标(拔显示器等)让窗口"打不开"。
-        var clamped = ClampToWorkArea(pos.x, pos.y);
-        w.Left = clamped.x; w.Top = clamped.y;
-        // ponytail: drag-out calls pass an explicit initialSize so the new
-        // floating starts at a known width/height instead of inheriting the
-        // persisted config size. Other callers leave it null and fall through
-        // to the persisted-then-default chain below.
-        if (initialSize.HasValue)
-        {
-            w.Width = initialSize.Value.Width;
-            w.Height = initialSize.Value.Height;
-        }
-        else
-        {
-            var config = configService.Load();
-            w.Width = config.PropertyWindowWidth > 0 ? config.PropertyWindowWidth : 360;
-            w.Height = config.PropertyWindowHeight > 0 ? config.PropertyWindowHeight : 600;
-        }
+        // ponytail 2026-12-13: 整窗塞进工作区 —— 先按工作区压尺寸(同时临时降 MinWidth/MinHeight,
+        // 否则 WPF 会把高度 coerce 回 480,钳位算出来的位置又偏了),再按真实尺寸夹左上角。
+        // 老写法只夹左上角、且夹在设置尺寸之前,还只保证 120×48 的一角可见 —— 于是 y=cursor+16
+        // 的贴光标弹窗在屏幕下半部会把整条底边(含"应用/取消"和最后几行字段)推出屏外,
+        // 用户看到的就是"样式设置窗口显示不全、内容被卡掉"。
+        var wa = MonitorHelper.WorkAreaDipContaining(
+            new Point(pos.x + size.Width / 2, pos.y + size.Height / 2));
+        size = FitWindowSize(w, size, wa);
+        var fit = FitWindowPoint(pos.x, pos.y, size, wa);
+        w.Width = size.Width;
+        w.Height = size.Height;
+        w.Left = fit.x;
+        w.Top = fit.y;
+        // Show 之后再兜一次底:布局完成后的 ActualWidth/ActualHeight 才是真值(MinHeight 收紧、
+        // 跨屏 DPI 换算都可能和上面算的不同)。只在越界时动,正常情况是空操作。
+        w.Loaded += (_, _) => EnsureFullyOnScreen(w);
         w.LocationChanged += (_, _) => SchedulePersist(target, w, configService);
         w.SizeChanged += (_, _) => SchedulePersist(target, w, configService);
         w.Closed += (_, _) =>
@@ -289,19 +289,75 @@ public class PropertyWindowManager
         snap.Start();
     }
 
-    /// <summary>夹取窗口左上角到工作区,保证至少有一部分可见(兜底历史遗留的屏幕外坐标)。
-    /// ponytail 2026-08-28: 用"候选点所在显示器"的工作区 — SystemParameters.WorkArea 只覆盖
-    /// 主显示器,多屏混合 DPI 下副屏的 DIP 坐标会被错误拉回主屏(设置窗口"打不开/跑错屏"
-    /// 的根源之一)。MonitorHelper 按各显示器 DPI 换算成与 Window.Left/Top 同空间的 DIP。</summary>
-    static (double x, double y) ClampToWorkArea(double x, double y)
+    /// <summary>本次浮窗的初始尺寸:拖出分页带显式尺寸,其余走持久化的全局尺寸(缺省 360×600)。
+    /// 尺寸必须在定位之前定下来 —— "开在光标右下方会不会出屏"取决于窗口多大。</summary>
+    static Size ResolveWindowSize(ConfigService configService, Size? initialSize)
     {
-        var wa = MonitorHelper.WorkAreaDipContaining(new Point(x, y));
-        const double minVisible = 120;
-        if (x + minVisible < wa.Left) x = wa.Left + 8;
-        if (x > wa.Right - minVisible) x = Math.Max(wa.Left + 8, wa.Right - 400);
-        if (y + minVisible < wa.Top) y = wa.Top + 8;
-        if (y > wa.Bottom - 48) y = Math.Max(wa.Top + 8, wa.Bottom - 480);
-        return (x, y);
+        if (initialSize.HasValue && initialSize.Value.Width > 0 && initialSize.Value.Height > 0)
+            return initialSize.Value;
+        try
+        {
+            var config = configService.Load();
+            return new Size(
+                config.PropertyWindowWidth > 0 ? config.PropertyWindowWidth : 360,
+                config.PropertyWindowHeight > 0 ? config.PropertyWindowHeight : 600);
+        }
+        catch { return new Size(360, 600); }
+    }
+
+    /// <summary>把窗口尺寸压进工作区(四周各留 8px),并顺手把 MinWidth/MinHeight 一起降到
+    /// 放得下的值 —— 否则 WPF 会把 Height coerce 回 MinHeight(480),按小尺寸算出来的位置
+    /// 就又偏了。工作区比窗口大时原样返回(常规屏下不会改动任何尺寸)。</summary>
+    static Size FitWindowSize(Window w, Size size, Rect wa)
+    {
+        double maxW = Math.Max(200, wa.Width - 16);
+        double maxH = Math.Max(200, wa.Height - 16);
+        if (w.MinWidth > maxW) w.MinWidth = maxW;
+        if (w.MinHeight > maxH) w.MinHeight = maxH;
+        return new Size(
+            Math.Min(Math.Max(size.Width, w.MinWidth), maxW),
+            Math.Min(Math.Max(size.Height, w.MinHeight), maxH));
+    }
+
+    /// <summary>把「左上角 + 尺寸」整窗塞进工作区(四周 8px 边距)。
+    /// 用 8px 而不是 0 是为了让窗口边框/DWM 圆角不贴屏幕边(贴边时圆角会被屏幕切掉)。</summary>
+    static (double x, double y) FitWindowPoint(double x, double y, Size size, Rect wa)
+    {
+        const double pad = 8;
+        double minX = wa.Left + pad, maxX = Math.Max(minX, wa.Right - pad - size.Width);
+        double minY = wa.Top + pad, maxY = Math.Max(minY, wa.Bottom - pad - size.Height);
+        return (Math.Clamp(x, minX, maxX), Math.Clamp(y, minY, maxY));
+    }
+
+    /// <summary>把已经显示出来的浮窗整窗拉回它所在显示器的工作区(只在越界时才动)。
+    /// 用途:① Show 之后的兜底(MinHeight 收紧 / 跨屏 DPI 换算可能让实际尺寸和请求值不同);
+    /// ② 用户再点标签页激活时把"半截在屏外"的窗口救回来(RestoreAndActivate);
+    /// ③ 换缩放/换分辨率后工作区变小。
+    /// ponytail 2026-12-13: 这是「样式设置窗口显示不全 / 内容被卡掉」的收口点 ——
+    /// 位置和尺寸都按"窗口真实大小 + 所在显示器工作区"重新夹一次。只写
+    /// Left/Top/Width/Height,不碰窗口样式、视觉树、渲染路径,所以不增加任何常驻内存。</summary>
+    static void EnsureFullyOnScreen(Window w)
+    {
+        if (w.WindowState == WindowState.Maximized) return;   // 最大化交给系统
+        double width = w.ActualWidth > 0 ? w.ActualWidth : w.Width;
+        double height = w.ActualHeight > 0 ? w.ActualHeight : w.Height;
+        if (!(width > 0) || !(height > 0)) return;
+        var wa = MonitorHelper.WorkAreaDipContaining(new Point(w.Left + width / 2, w.Top + height / 2));
+        if (height > wa.Height - 16)
+        {
+            double maxH = Math.Max(200, wa.Height - 16);
+            if (w.MinHeight > maxH) w.MinHeight = maxH;
+            w.Height = height = maxH;
+        }
+        if (width > wa.Width - 16)
+        {
+            double maxW = Math.Max(200, wa.Width - 16);
+            if (w.MinWidth > maxW) w.MinWidth = maxW;
+            w.Width = width = maxW;
+        }
+        var (x, y) = FitWindowPoint(w.Left, w.Top, new Size(width, height), wa);
+        if (Math.Abs(x - w.Left) > 0.5) w.Left = x;
+        if (Math.Abs(y - w.Top) > 0.5) w.Top = y;
     }
 
     void PersistRect(object target, PropertyWindow w, ConfigService configService)
@@ -365,15 +421,24 @@ public class PropertyWindowManager
     {
         if (w.WindowState == WindowState.Minimized)
             w.WindowState = WindowState.Normal;
-        // 窗口完全在屏幕外(拔显示器等遗留位置)→ 拉回工作区,否则激活了也看不见。
-        var wa = SystemParameters.WorkArea;
-        if (w.Left + w.Width < wa.Left - 8 || w.Left > wa.Right + 8
-            || w.Top + w.Height < wa.Top - 8 || w.Top > wa.Bottom + 8)
-        {
-            w.Left = wa.Left + 80;
-            w.Top = wa.Top + 60;
-        }
+        // 大半截在屏外(换缩放/换分辨率/历史 rect)才回位 —— 老写法只在"完全看不见"时才救,
+        // 底边被切掉一大块的窗口照样激活了也看不全(ponytail 2026-12-13)。用户自己把窗口
+        // 拖成跨屏停靠(一半在左屏一半在右屏)是故意的,过半可见就不去动它。
+        if (IsMostlyOffScreen(w)) EnsureFullyOnScreen(w);
         w.Activate();
+    }
+
+    /// <summary>窗口是否已有过半(按面积)落到"中心所在显示器"的工作区之外。</summary>
+    static bool IsMostlyOffScreen(Window w)
+    {
+        double width = w.ActualWidth > 0 ? w.ActualWidth : w.Width;
+        double height = w.ActualHeight > 0 ? w.ActualHeight : w.Height;
+        if (!(width > 0) || !(height > 0)) return false;
+        var wa = MonitorHelper.WorkAreaDipContaining(new Point(w.Left + width / 2, w.Top + height / 2));
+        var rect = new Rect(w.Left, w.Top, width, height);
+        var visible = Rect.Intersect(rect, wa);
+        if (visible.IsEmpty) return true;
+        return visible.Width * visible.Height < rect.Width * rect.Height * 0.5;
     }
 
     /// <summary>Check whether the cursor is over the main window's right
@@ -405,12 +470,28 @@ public class PropertyWindowManager
     /// floating (avoid stacking), then a sensible offset from the main
     /// management window, then the work-area corner.
     /// <paramref name="anchorAtCursor"/>: 跳过历史 rect,贴 cursorScreen 右下开
-    /// (gear 弹出专用 — 避免 ✕ 落在光标下被下一次点击误关)。</summary>
-    static (double x, double y) ResolvePopPosition(object target, Window? requester, ManagementWindow main, ConfigService configService, Point? cursorScreen = null, bool anchorAtCursor = false)
+    /// (gear 弹出专用 — 避免 ✕ 落在光标下被下一次点击误关)。
+    /// <paramref name="size"/>: 本次窗口尺寸 —— 只有知道窗口多大,才能判断"贴光标右下方
+    /// 放不放得下";放不下就翻到光标上方/左侧,而不是被硬推出屏外。
+    /// <remarks>这里给出的是"候选位置",真正的整窗钳位在 <see cref="OpenFloating"/> 里做
+    /// (CascadeIfColliding 之后仍可能出界,只有最后那次钳位是权威的)。</remarks></summary>
+    static (double x, double y) ResolvePopPosition(object target, Window? requester, ManagementWindow main, ConfigService configService, Size size, Point? cursorScreen = null, bool anchorAtCursor = false)
     {
         // 0. Gear 弹出 — 窗口贴着点击点右下 16px 开,光标保持在窗口外。
+        //    ponytail 2026-12-13: 右下放不下就翻到左边/上边。老写法固定 +16,
+        //    ⚙ 在屏幕下半部时 600 高的窗口整条底边都在屏外(正文最后几行 + 应用/取消),
+        //    用户看到的就是"显示不全、内容被卡掉"。翻转后"光标在窗口外"的原始语义不变。
         if (anchorAtCursor && cursorScreen.HasValue)
-            return CascadeIfColliding(cursorScreen.Value.X + 16, cursorScreen.Value.Y + 16, main);
+        {
+            var c = cursorScreen.Value;
+            var anchorWa = MonitorHelper.WorkAreaDipContaining(c);
+            const double gap = 16, pad = 8;
+            double ax = c.X + gap;
+            if (ax + size.Width > anchorWa.Right - pad) ax = c.X - gap - size.Width;
+            double ay = c.Y + gap;
+            if (ay + size.Height > anchorWa.Bottom - pad) ay = c.Y - gap - size.Height;
+            return CascadeIfColliding(ax, ay, main);
+        }
 
         // 1. Per-Id persisted rect.
         try
