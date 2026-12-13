@@ -4489,14 +4489,21 @@ public partial class PropertyPanel : UserControl
             VerticalAlignment = VerticalAlignment.Top,
             Margin = new Thickness(0, 7, 8, 0),
         };
+        string current = bar.IconColor ?? "";
         var swatch = new ColorSwatchButton
         {
-            CurrentColor = bar.IconColor ?? "",
+            CurrentColor = current,
             VerticalAlignment = VerticalAlignment.Top,
             Margin = new Thickness(0, 7, 0, 0),
         };
+        // 拾色器给的是不带 # 的 6 位串（"FF8800"）—— 归一化成 #AARRGGBB 再进模型。
+        // 这一行没有透明度滑块，alpha 按不透明走；空串仍然表示「跟随分区」。
         HookDpChange(ColorSwatchButton.CurrentColorProperty, typeof(ColorSwatchButton), swatch,
-            () => { bar.IconColor = swatch.CurrentColor; Save(bar); });
+            () =>
+            {
+                bar.IconColor = MergeAlphaIntoPick(swatch.CurrentColor, ref current);
+                Save(bar);
+            });
         var follow = MakeSideButton(_loc["ZoneBay.Prop.FollowZone"], _ =>
         {
             bar.IconColor = "";
@@ -4878,16 +4885,19 @@ public partial class PropertyPanel : UserControl
             VerticalAlignment = VerticalAlignment.Top,
             Margin = new Thickness(0, 0, 8, 0),
         });
+        // ponytail 2026-12-13: current 记住这一行上一次生效的颜色串 —— 选颜色时
+        // MergeAlphaIntoPick 拿它保留透明度（色板/拾色器只给 RGB，见那个方法）。
+        string current = value ?? "";
         var swatch = new ColorSwatchButton
         {
-            CurrentColor = value ?? "#00000000",
+            CurrentColor = string.IsNullOrEmpty(current) ? "#00000000" : current,
             VerticalAlignment = VerticalAlignment.Top,
             Margin = new Thickness(0, 7, 0, 0), // 文字中间 ≈ y=7（11pt ≈ 14px 高）
         };
         // ponytail: ColorSwatchButton doesn't expose a CLR change event; subscribe via
         // DependencyPropertyDescriptor so popup swatch clicks fire our callback.
         HookDpChange(ColorSwatchButton.CurrentColorProperty, typeof(ColorSwatchButton), swatch,
-            () => onChange(swatch.CurrentColor));
+            () => onChange(MergeAlphaIntoPick(swatch.CurrentColor, ref current)));
         Grid.SetColumn(swatch, 1);
         grid.Children.Add(swatch);
         return grid;
@@ -5539,53 +5549,75 @@ public partial class PropertyPanel : UserControl
     // ── Color alpha helpers ──
 
     /// <summary>
-    /// 校验颜色串是否为合法值：<c>#RRGGBB</c> 或 <c>#AARRGGBB</c>。
+    /// 颜色串拆成 (alpha, 6 位 RGB)。接受 <c>#RRGGBB</c> / <c>#AARRGGBB</c>，也接受
+    /// **不带 #** 的 <c>RRGGBB</c> / <c>AARRGGBB</c> —— <see cref="ColorPickerDialog"/>
+    /// 返回的就是不带 # 的 6 位串（"FF8800"），老版本会把它原样写进模型。
+    /// 认不出来（空串 / "Transparent" / 历史脏数据）返回 null。
+    /// </summary>
+    static (int Alpha, string Rgb)? SplitHexColor(string? hex)
+    {
+        if (string.IsNullOrWhiteSpace(hex)) return null;
+        var s = hex!.Trim();
+        if (s.StartsWith("#", StringComparison.Ordinal)) s = s.Substring(1);
+        if (s.Length != 6 && s.Length != 8) return null;
+        foreach (var ch in s)
+            if (!Uri.IsHexDigit(ch)) return null;
+        return s.Length == 8
+            ? (Convert.ToInt32(s.Substring(0, 2), 16), s.Substring(2).ToUpperInvariant())
+            : (255, s.ToUpperInvariant());
+    }
+
+    /// <summary>
+    /// 校验颜色串是否为合法值（见 <see cref="SplitHexColor"/>：6/8 位、带不带 # 都算）。
     /// </summary>
     /// <remarks>
     /// ponytail 2026-10 (修「标题栏透明度滑块失效」)：历史配置里存在
     /// <c>"#00nsparent"</c> 这种被写坏的串（旧版 ColorSwatchButton 把字面量
     /// <c>"Transparent"</c> 直接存进了模型，后续按 alpha 换算出这种垃圾）。
-    /// 换算前必须先验真伪，否则 <c>Substring</c> 取到的是字母，滑块怎么拖都拼不出合法颜色。
+    /// 换算前必须先验真伪，否则拿到的就是字母，滑块怎么拖都拼不出合法颜色。
     /// </remarks>
-    static bool IsValidColorHex(string? hex) =>
-        hex != null && System.Text.RegularExpressions.Regex.IsMatch(hex, "^#(?:[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$");
+    static bool IsValidColorHex(string? hex) => SplitHexColor(hex) != null;
 
+    /// <summary>取颜色串的 alpha 百分比（0–100）；串不合法时返回 <paramref name="fallback"/>。</summary>
     static double ParsePercent(string hex, double fallback)
-    {
-        if (!IsValidColorHex(hex)) return fallback;
-        try
-        {
-            // ponytail 2026-08-25: 兼容 #AARRGGBB（9 字符）和 #RRGGBB（7 字符）两种格式。
-            // 模型默认 "#08000000" 是 #AARRGGBB，但 ColorSwatchButton 预设（"#FFA726" 等）
-            // 和 ColorPickerDialog 返回的都是 #RRGGBB — 这俩混用导致拖透明度滑块改色相的 bug。
-            // #RRGGBB 没显式 alpha，按 100% 不透明对待（这也是 WPF ColorConverter 的默认）。
-            var a = hex!.Length >= 9
-                ? byte.Parse(hex.Substring(1, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture)
-                : (byte)255;
-            return Math.Round(a / 255.0 * 100);
-        }
-        catch { return fallback; }
-    }
+        => SplitHexColor(hex) is { } c ? Math.Round(c.Alpha / 255.0 * 100) : fallback;
 
+    /// <summary>把 <paramref name="percent"/> 写进颜色串的 alpha（RGB 保留），输出统一 #AARRGGBB。
+    /// 串不合法时 RGB 回落到 <paramref name="fallbackRgb"/>（顺带修好历史脏数据）。</summary>
     static string SetPercent(string hex, double percent, string fallbackRgb)
     {
-        // ponytail 2026-08-25: 跟 ParsePercent 配对 — 两种格式的 RGB 提取位置不同：
-        //   #AARRGGBB（9 字符）：跳过前 3 字符 "#AA"，取后 6 位 "RRGGBB"
-        //   #RRGGBB  （7 字符）：跳 "#" 即可，整段 6 位就是 RGB
-        // 之前 length>=7 一律从 Substring(3) 取，把 #RRGGBB 的 R 通道当 alpha 吞了，
-        // 用户拖滑块时 R 被砍半 → "橙色变绿色"。
-        // 输出统一归一化为 #AARRGGBB，下一次 ParsePercent / ColorConverter 都不会再误读。
-        // ponytail 2026-10: 非法串（历史脏数据 "#00nsparent" / "Transparent"）一律
-        // 回落到 fallbackRgb —— 否则会把垃圾字节继续拼进配置，滑块永远修不回来。
-        string rgb;
-        if (!IsValidColorHex(hex))
-            rgb = fallbackRgb;
-        else if (hex!.Length >= 9)
-            rgb = hex.Substring(3);
-        else
-            rgb = hex.Substring(1);
+        var rgb = SplitHexColor(hex)?.Rgb ?? fallbackRgb;
         var a = (int)Math.Clamp(Math.Round(percent / 100.0 * 255), 0, 255);
         return $"#{a:X2}{rgb}";
+    }
+
+    /// <summary>
+    /// 拾色器 / 色板选完颜色后，把结果并成模型串：**只换色相，alpha 沿用这一行原来的值**。
+    ///
+    /// ponytail 2026-12-13: 这些行的透明度是存在颜色串 alpha 里的（滑块走
+    /// <see cref="ParsePercent"/> / <see cref="SetPercent"/>）。但色板预设（"#FFA726"）
+    /// 和拾色器（"FF8800"，连 # 都没有）给的都是不带 alpha 的 6 位串 —— 直接写进模型
+    /// 就等于把透明度冲成 100%，「填充 / 边框 / 标题栏 / 文字 / …」所有带透明度滑块的
+    /// 颜色行都是这个毛病（用户实测：选个填充色，填充不透明度直接跳 100%）。
+    ///
+    /// 例外：8 位串（<c>#AARRGGBB</c>）说明调用方明确指定了透明度（色板的「透明」预设
+    /// 就是 <c>#00FFFFFF</c>），原样采用。
+    /// </summary>
+    static string MergeAlphaIntoPick(string? picked, ref string current)
+    {
+        var p = (picked ?? "").Trim();
+        if (p.Length == 0) { current = p; return p; }         // 空串 = 跟随 / 清除，原样透传
+
+        var parts = SplitHexColor(p);
+        if (parts is not { } c) { current = p; return p; }     // "Transparent" 之类字面量，别动
+
+        var body = p.StartsWith("#", StringComparison.Ordinal) ? p.Substring(1) : p;
+        int alpha = body.Length == 8
+            ? c.Alpha                                          // 明确带了 alpha，尊重
+            : SplitHexColor(current)?.Alpha ?? 255;            // 只给了色相 → 沿用原来的 alpha
+        var merged = $"#{alpha:X2}{c.Rgb}";
+        current = merged;
+        return merged;
     }
 
     // ── Secondary window openers ──
